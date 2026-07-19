@@ -35,7 +35,7 @@
       background-image: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(0,0,0,0.12) 4px, rgba(0,0,0,0.12) 8px);
     }
 
-    .page { }
+    .page { min-height: 100vh; }
 
     ::-webkit-scrollbar { width: 0; height: 0; }
 
@@ -436,45 +436,21 @@
     </div>
 
     <div class="px-4 -mt-2 space-y-4 mb-24">
-      <!-- 专注计时模块 -->
+      <!-- 专注计时（快速入口，压缩为一行） -->
       <div class="bg-white rounded-2xl shadow-lg p-4">
-        <h2 class="text-sm font-semibold text-gray-700 mb-3">⏱️ 专注计时</h2>
-        <!-- 未计时时：输入任务 + 设置 -->
+        <!-- 未计时时：一行输入 -->
         <div x-show="!focusTimer.running">
-          <input type="text" x-model="focusTimer.taskName" placeholder="输入任务名（如：写方案/读书/冥想）"
-                 class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 mb-3"
-                 @input="focusTimer.taskName.trim() && (focusTimer.preview = matchTag(focusTimer.taskName))">
-          <!-- AI 分类预览 -->
-          <div x-show="focusTimer.preview" class="mb-3 flex items-center gap-2 text-xs">
-            <span class="text-purple-500">🤖 AI 分类：</span>
+          <div class="flex items-center gap-2">
+            <input type="text" x-model="focusTimer.taskName" placeholder="临时专注，输入任务名" class="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700"
+                   @input="focusTimer.taskName.trim() && (focusTimer.preview = matchTag(focusTimer.taskName))">
+            <button @click="startFocusTimer()" :disabled="!focusTimer.taskName.trim()" class="bg-purple-600 text-white text-sm px-4 py-2 rounded-lg active:scale-90 disabled:opacity-40 whitespace-nowrap">⏱ 开始</button>
+          </div>
+          <div x-show="focusTimer.preview" class="mt-2 flex items-center gap-2 text-xs">
+            <span class="text-purple-500">🤖</span>
             <span class="text-gray-700" x-text="focusTimer.preview?.tag2"></span>
             <span class="text-gray-300">→</span>
             <span class="px-2 py-0.5 rounded-full text-white text-xs" :class="focusTimer.preview?.colorClass" x-text="focusTimer.preview?.tag1"></span>
           </div>
-          <!-- 模式选择 -->
-          <div class="flex items-center gap-2 mb-3">
-            <button @click="focusTimer.mode='countup'" :class="focusTimer.mode==='countup' ? 'bg-purple-600 text-white' : 'border border-gray-200 text-gray-500'" class="text-xs px-3 py-1.5 rounded-lg transition">正计时</button>
-            <button @click="focusTimer.mode='countdown'" :class="focusTimer.mode==='countdown' ? 'bg-purple-600 text-white' : 'border border-gray-200 text-gray-500'" class="text-xs px-3 py-1.5 rounded-lg transition">倒计时</button>
-          </div>
-          <!-- 倒计时时长选择 -->
-          <div x-show="focusTimer.mode==='countdown'" x-cloak class="mb-3">
-            <p class="text-xs text-gray-400 mb-1.5">选择时长</p>
-            <div class="flex flex-wrap gap-1.5 mb-2">
-              <template x-for="m in [15,25,30,45,60,90,120,180,240]" :key="m">
-                <button @click="focusTimer.targetMins=m" :class="focusTimer.targetMins===m ? 'bg-purple-600 text-white border-purple-600' : 'border border-gray-200 text-gray-600'" class="text-xs px-2.5 py-1 rounded-lg transition active:scale-90" x-text="m + 'min'"></button>
-              </template>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-gray-400">自定义：</span>
-              <input type="number" x-model.number="focusTimer.targetMins" min="5" max="240" step="5"
-                     class="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1 text-gray-700">
-              <span class="text-xs text-gray-400">分钟（5~240）</span>
-            </div>
-          </div>
-          <button @click="startFocusTimer()" :disabled="!focusTimer.taskName.trim()"
-                  class="w-full bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 transition disabled:opacity-40">
-            ▶ 开启专注计时
-          </button>
         </div>
 
         <!-- 计时中：显示计时面板 -->
@@ -486,10 +462,8 @@
               <span class="ml-1" x-text="focusTimer.preview?.tag2"></span>
             </p>
             <div class="text-5xl font-bold tracking-tight" :class="focusTimer.paused ? 'text-gray-400' : 'text-purple-600'" x-text="formatFocusTime(focusTimer.elapsedSecs, focusTimer.mode)"></div>
-            <p class="text-xs text-gray-400 mt-2" x-show="focusTimer.mode==='countdown' && !focusTimer.paused" x-cloak>剩余时间</p>
-            <p class="text-xs text-gray-400 mt-2" x-show="focusTimer.mode==='countup' && !focusTimer.paused" x-cloak>已专注</p>
+            <p class="text-xs text-gray-400 mt-2" x-show="!focusTimer.paused" x-cloak x-text="focusTimer.mode==='countdown' ? '剩余时间' : '已专注'"></p>
             <p class="text-xs text-amber-500 mt-2" x-show="focusTimer.paused" x-cloak>已暂停（暂停时长不计入统计）</p>
-            <p class="text-xs text-gray-400 mt-1" x-show="focusTimer.paused" x-cloak x-text="'暂停 ' + formatFocusTime(focusTimer.pausedSecs, 'countup')"></p>
           </div>
           <div class="flex gap-2">
             <button @click="togglePauseFocus()" class="flex-1 border border-gray-200 text-gray-600 text-sm py-2.5 rounded-xl active:scale-95 transition">
@@ -519,28 +493,154 @@
         </div>
       </div>
 
-      <!-- 任务管理（占位，后续实现） -->
-      <div class="bg-white rounded-2xl shadow-lg p-4 opacity-60">
-        <h2 class="text-sm font-semibold text-gray-700 mb-2">📋 任务管理</h2>
-        <p class="text-xs text-gray-400">年度 / 季度 / 月度 / 每日任务打卡功能即将上线</p>
-        <div class="mt-3 space-y-2">
-          <div class="flex items-center gap-2 text-xs text-gray-300">
-            <span class="w-4 h-4 rounded border border-gray-200"></span>
-            <span>每日任务（待上线）</span>
-          </div>
-          <div class="flex items-center gap-2 text-xs text-gray-300">
-            <span class="w-4 h-4 rounded border border-gray-200"></span>
-            <span>月度任务（待上线）</span>
-          </div>
-          <div class="flex items-center gap-2 text-xs text-gray-300">
-            <span class="w-4 h-4 rounded border border-gray-200"></span>
-            <span>季度任务（待上线）</span>
-          </div>
-          <div class="flex items-center gap-2 text-xs text-gray-300">
-            <span class="w-4 h-4 rounded border border-gray-200"></span>
-            <span>年度任务（待上线）</span>
+      <!-- 任务打卡清单 -->
+      <div class="bg-white rounded-2xl shadow-lg p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-semibold text-gray-700">📋 任务清单</h2>
+          <button @click="showNewTask=true" class="text-xs bg-purple-600 text-white px-3 py-1.5 rounded-lg active:scale-90 transition">+ 新建任务</button>
+        </div>
+
+        <!-- 进行中任务 -->
+        <p class="text-xs text-gray-400 mb-2" x-show="activeTasks.length>0">进行中</p>
+        <div class="space-y-2 mb-4">
+          <template x-for="task in activeTasks" :key="task.id">
+            <div class="rounded-xl border-2 border-purple-200 p-3">
+              <div class="flex items-start gap-2 mb-1">
+                <span class="text-sm font-medium text-gray-700 flex-1" x-text="task.name"></span>
+                <span class="text-xs px-1.5 py-0.5 rounded text-white" :class="task.dotClass || 'bg-flow'" x-text="task.tag1"></span>
+              </div>
+              <div class="flex items-center gap-2 text-xs text-gray-400 mb-2">
+                <span x-text="task.tag2"></span>
+                <span x-show="task.todayMins>0" class="text-purple-500" x-text="'今日' + task.todayMins + 'min'"></span>
+                <span x-show="task.totalMins>0" x-text="'累计' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min')"></span>
+              </div>
+              <div class="flex gap-1.5">
+                <button @click="startTaskFocus(task)" class="flex-1 bg-purple-600 text-white text-xs py-1.5 rounded-lg active:scale-90">⏱ 专注</button>
+                <button @click="openAddMins(task)" class="flex-1 border border-purple-200 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">+ 时长</button>
+                <button @click="toggleTaskMenu(task)" class="px-2.5 border border-gray-200 text-gray-400 text-xs py-1.5 rounded-lg active:scale-90">⋯</button>
+              </div>
+              <!-- ⋯ 菜单 -->
+              <div x-show="task._showMenu" x-cloak class="flex gap-1.5 mt-2 fade-in">
+                <button @click="pauseTask(task); task._showMenu=false" class="flex-1 border border-gray-200 text-gray-500 text-xs py-1.5 rounded-lg">⏸ 暂停</button>
+                <button @click="completeTask(task); task._showMenu=false" class="flex-1 border border-green-300 text-green-600 text-xs py-1.5 rounded-lg">✓ 完成</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- 已暂停任务 -->
+        <div x-show="pausedTasks.length>0" x-cloak class="mb-4">
+          <button @click="showPaused=!showPaused" class="text-xs text-gray-400 mb-2 flex items-center gap-1">
+            <span x-text="showPaused ? '▼' : '▶'"></span>
+            <span x-text="'已暂停（' + pausedTasks.length + '）'"></span>
+          </button>
+          <div x-show="showPaused" x-cloak class="space-y-2">
+            <template x-for="task in pausedTasks" :key="task.id">
+              <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 opacity-75">
+                <div class="flex items-start gap-2 mb-1">
+                  <span class="text-sm text-gray-500 flex-1" x-text="task.name"></span>
+                  <span class="text-xs text-gray-400" x-text="task.tag1"></span>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-gray-400 mb-2">
+                  <span x-show="task.totalMins>0" x-text="'已投入' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min') + '，恢复后继续累加'"></span>
+                </div>
+                <div class="flex gap-1.5">
+                  <button @click="resumeTask(task)" class="flex-1 border border-purple-300 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">▶ 恢复</button>
+                  <button @click="openAddMins(task)" class="flex-1 border border-purple-200 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">+ 时长</button>
+                  <button @click="completeTask(task)" class="flex-1 border border-green-300 text-green-600 text-xs py-1.5 rounded-lg active:scale-90">✓ 完成</button>
+                </div>
+              </div>
+            </template>
           </div>
         </div>
+
+        <!-- 已完成任务 -->
+        <div x-show="completedTasks.length>0" x-cloak>
+          <button @click="showCompleted=!showCompleted" class="text-xs text-gray-400 mb-2 flex items-center gap-1">
+            <span x-text="showCompleted ? '▼' : '▶'"></span>
+            <span x-text="'已完成（' + completedTasks.length + '）'"></span>
+          </button>
+          <div x-show="showCompleted" x-cloak class="space-y-2">
+            <template x-for="task in completedTasks" :key="task.id">
+              <div class="rounded-xl border border-green-200 bg-green-50 p-3">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm text-green-600 flex-1 line-through" x-text="task.name"></span>
+                  <span class="text-xs text-green-500" x-show="task.totalMins>0" x-text="'累计' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min')"></span>
+                  <button @click="deleteTask(task)" class="text-xs text-gray-300 hover:text-red-400 w-5 h-5 flex items-center justify-center">✕</button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 空状态 -->
+        <div x-show="tasks.length===0" class="text-center py-6">
+          <p class="text-xs text-gray-400">还没有任务，点上方"+ 新建任务"创建一个吧</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建任务弹窗 -->
+  <div x-show="showNewTask" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showNewTask=false">
+    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:360px;">
+      <h3 class="text-sm font-semibold text-gray-700 mb-4 text-center">新建任务</h3>
+      <input type="text" x-model="newTaskName" @input="newTaskName.trim() ? (newTaskPreview = matchTag(newTaskName)) : (newTaskPreview = null)" placeholder="任务名称（如：读完《时间贫困》）" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 mb-3">
+      <!-- AI 分类预览 -->
+      <div x-show="newTaskPreview" class="mb-3 flex items-center gap-2 text-xs">
+        <span class="text-purple-500">🤖 AI 分类：</span>
+        <span class="text-gray-700" x-text="newTaskPreview?.tag2"></span>
+        <span class="text-gray-300">→</span>
+        <span class="px-2 py-0.5 rounded-full text-white text-xs" :class="newTaskPreview?.colorClass" x-text="newTaskPreview?.tag1"></span>
+        <button @click="showTaskTagPicker=true" class="text-xs text-purple-500 ml-1">✎ 修改</button>
+      </div>
+      <!-- 标签修改 -->
+      <div x-show="showTaskTagPicker" x-cloak class="mb-3 p-2 bg-gray-50 rounded-lg">
+        <p class="text-xs text-gray-400 mb-1.5">① 选一级标签</p>
+        <div class="flex flex-wrap gap-1.5 mb-2">
+          <template x-for="g in tagGroups.filter(tg => tg.name !== '折叠时间')" :key="g.name">
+            <button @click="newTaskPreview={tag1:g.name, tag2:'', colorClass:g.dotClass, group:g}" :class="newTaskPreview?.tag1===g.name ? 'text-white border-transparent' : 'border-gray-200 text-gray-600'" :style="newTaskPreview?.tag1===g.name ? 'background:'+g.color : ''" class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="g.name"></button>
+          </template>
+        </div>
+        <p class="text-xs text-gray-400 mb-1.5" x-show="newTaskPreview?.group">② 选二级标签</p>
+        <div x-show="newTaskPreview?.group" x-cloak class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+          <template x-for="tag in newTaskPreview?.group?.tags" :key="tag">
+            <button @click="newTaskPreview.tag2=tag" :class="newTaskPreview?.tag2===tag ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-600'" class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="tag"></button>
+          </template>
+        </div>
+        <button @click="showTaskTagPicker=false" class="text-xs text-gray-400 mt-2">完成</button>
+      </div>
+      <!-- 重复设置 -->
+      <div class="mb-4 flex items-center gap-2">
+        <label class="text-xs text-gray-400">每日重复</label>
+        <button @click="newTaskRepeat=!newTaskRepeat" :class="newTaskRepeat ? 'bg-purple-600' : 'bg-gray-300'" class="relative w-10 h-5 rounded-full transition">
+          <span :class="newTaskRepeat ? 'translate-x-5' : 'translate-x-0.5'" class="absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow"></span>
+        </button>
+      </div>
+      <div class="flex gap-2">
+        <button @click="showNewTask=false; newTaskName=''" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
+        <button @click="createTask()" :disabled="!newTaskName.trim()" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 disabled:opacity-40">确认创建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手动添加专注时长弹窗 -->
+  <div x-show="showAddMins" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showAddMins=false">
+    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:340px;">
+      <h3 class="text-sm font-semibold text-gray-700 mb-1 text-center">手动添加时长</h3>
+      <p class="text-xs text-gray-400 mb-4 text-center" x-text="addMinsTask?.name"></p>
+      <div class="flex items-center justify-center gap-2 mb-4">
+        <input type="number" x-model.number="addMinsValue" min="1" max="480" placeholder="0" class="w-24 text-2xl text-center font-bold border border-gray-200 rounded-lg px-2 py-2 text-purple-600">
+        <span class="text-sm text-gray-400">分钟</span>
+      </div>
+      <div class="flex flex-wrap gap-1.5 justify-center mb-4">
+        <template x-for="m in [15,30,60,90,120]" :key="m">
+          <button @click="addMinsValue=m" :class="addMinsValue===m ? 'bg-purple-600 text-white' : 'border border-gray-200 text-gray-500'" class="text-xs px-2.5 py-1 rounded-lg transition" x-text="m + 'min'"></button>
+        </template>
+      </div>
+      <div class="flex gap-2">
+        <button @click="showAddMins=false; addMinsValue=0" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
+        <button @click="confirmAddMins()" :disabled="!addMinsValue || addMinsValue<1" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 disabled:opacity-40">确认添加</button>
       </div>
     </div>
   </div>
@@ -847,7 +947,24 @@ function timeweaver() {
       pausedSecs: 0,
       startTime: 0,
       tickTimer: null,
+      taskId: null,  // 关联任务ID
     },
+
+    // 任务打卡
+    tasks: [],
+    activeTasks: [],
+    pausedTasks: [],
+    completedTasks: [],
+    showNewTask: false,
+    newTaskName: '',
+    newTaskPreview: null,
+    newTaskRepeat: false,
+    showTaskTagPicker: false,
+    showPaused: false,
+    showCompleted: false,
+    showAddMins: false,
+    addMinsTask: null,
+    addMinsValue: 0,
 
     emotions: [
       { value: 'positive', label: '😊 积极' },
@@ -984,6 +1101,7 @@ function timeweaver() {
 
     init() {
       this.loadFromStorage();
+      this.loadTasks();
       // 如果没有数据，或今天没有记录，都重新加载示例数据
       const today = this.getDateStr(0);
       const hasToday = this.records.some(r => r.date === today);
@@ -1198,6 +1316,10 @@ function timeweaver() {
         time: new Date().toTimeString().slice(0,5),
       };
       this.records.push(rec);
+      // 如果关联了任务，更新任务专注时长
+      if (this.focusTimer.taskId) {
+        this.updateTaskFocusMins(this.focusTimer.taskId, focusMins);
+      }
       this.saveToStorage();
       this.refreshToday();
       this.resetFocusTimer();
@@ -1217,6 +1339,134 @@ function timeweaver() {
       this.focusTimer.preview = null;
       this.focusTimer.mode = 'countup';
       this.focusTimer.targetMins = 25;
+      this.focusTimer.taskId = null;
+    },
+
+    // ===== 任务打卡 =====
+    createTask() {
+      if (!this.newTaskName.trim()) return;
+      this.newTaskPreview = this.newTaskPreview || this.matchTag(this.newTaskName);
+      if (!this.newTaskPreview.tag2) {
+        // 没选二级标签，用默认
+        this.newTaskPreview.tag2 = '独处放空';
+      }
+      const p = this.newTaskPreview;
+      const task = {
+        id: Date.now() + Math.random(),
+        name: this.newTaskName.trim(),
+        tag1: p.tag1, tag2: p.tag2,
+        dotClass: p.colorClass,
+        status: 'active',
+        totalMins: 0,
+        todayMins: 0,
+        repeat: this.newTaskRepeat,
+        createdAt: this.getDateStr(0),
+      };
+      this.tasks.push(task);
+      this.saveTasks();
+      this.showNewTask = false;
+      this.newTaskName = '';
+      this.newTaskPreview = null;
+      this.newTaskRepeat = false;
+      this.showTaskTagPicker = false;
+      this.showToast('✓ 任务已创建');
+    },
+
+    startTaskFocus(task) {
+      // 用任务信息填充专注计时面板
+      this.focusTimer.taskName = task.name;
+      this.focusTimer.preview = { tag2: task.tag2, tag1: task.tag1, colorClass: task.dotClass };
+      this.focusTimer.mode = 'countup';
+      this.focusTimer.taskId = task.id;
+      this.startFocusTimer();
+      this.showToast('开始专注：' + task.name);
+    },
+
+    pauseTask(task) {
+      task.status = 'paused';
+      this.saveTasks();
+      this.showToast('任务已暂停，可随时恢复');
+    },
+
+    resumeTask(task) {
+      task.status = 'active';
+      this.saveTasks();
+      this.showToast('任务已恢复');
+    },
+
+    completeTask(task) {
+      if (!confirm('确认完成「' + task.name + '」？\n累计专注 ' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min'))) return;
+      task.status = 'completed';
+      this.saveTasks();
+      this.showToast('🎉 任务已完成');
+    },
+
+    deleteTask(task) {
+      if (!confirm('删除任务「' + task.name + '」？')) return;
+      this.tasks = this.tasks.filter(t => t.id !== task.id);
+      this.saveTasks();
+      this.showToast('已删除');
+    },
+
+    saveTasks() {
+      localStorage.setItem('timeweaver_tasks', JSON.stringify(this.tasks));
+      this.activeTasks = this.tasks.filter(t => t.status === 'active');
+      this.pausedTasks = this.tasks.filter(t => t.status === 'paused');
+      this.completedTasks = this.tasks.filter(t => t.status === 'completed');
+    },
+
+    loadTasks() {
+      const data = localStorage.getItem('timeweaver_tasks');
+      if (data) { try { this.tasks = JSON.parse(data); } catch(e) { this.tasks = []; } }
+      this.saveTasks();
+    },
+
+    updateTaskFocusMins(taskId, mins) {
+      const task = this.tasks.find(t => t.id === taskId);
+      if (task) {
+        task.totalMins += mins;
+        task.todayMins += mins;
+        this.saveTasks();
+      }
+    },
+
+    toggleTaskMenu(task) {
+      task._showMenu = !task._showMenu;
+    },
+
+    openAddMins(task) {
+      this.addMinsTask = task;
+      this.addMinsValue = 0;
+      this.showAddMins = true;
+    },
+
+    confirmAddMins() {
+      if (!this.addMinsTask || !this.addMinsValue || this.addMinsValue < 1) return;
+      const task = this.addMinsTask;
+      const mins = Math.round(this.addMinsValue);
+      // 更新任务累计时长
+      task.totalMins += mins;
+      task.todayMins += mins;
+      // 同时写入时间线记录
+      const rec = {
+        id: Date.now() + Math.random(),
+        action: task.name + '（手动记录' + mins + 'min）',
+        tag2: task.tag2, tag1: task.tag1,
+        tag2b: null, tag1b: null,
+        duration: mins,
+        emotion: null,
+        dotClass: task.dotClass,
+        date: this.getDateStr(0),
+        time: new Date().toTimeString().slice(0,5),
+      };
+      this.records.push(rec);
+      this.saveToStorage();
+      this.saveTasks();
+      this.refreshToday();
+      this.showAddMins = false;
+      this.addMinsValue = 0;
+      this.addMinsTask = null;
+      this.showToast('✓ 已添加' + mins + 'min');
     },
 
     confirmRecord() {
