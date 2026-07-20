@@ -1,0 +1,13 @@
+allocated_at: '2026-07-20T21:08:30.738000'
+allocations:
+- allocated_at: '2026-07-20T21:08:30.738019'
+  domain: app-preview-a3fb5eeb835e27cef811c5cdf2665bcd.codebanana.com
+  name: app2
+  port: 8002
+- allocated_at: '2026-07-20T21:08:30.738023'
+  domain: app-preview-091084ac2ff1fc2810b2bbcf5bcf6e10.codebanana.com
+  name: app3
+  port: 8003
+schema_version: '2.0'
+workspace_hash: 0b3f99c2d8adbd58b111fdbec93fc048
+workspace_path: /data/coda/dr4awfq4/ws/1a11e0e6-6329-44c8-9e2f-153090733553
