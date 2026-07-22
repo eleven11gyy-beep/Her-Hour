@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>时间织女 · 我的时间审计师</title>
+  <title>Her hour · 打造我的时间花园</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <style>
@@ -39,6 +39,15 @@
 
     ::-webkit-scrollbar { width: 0; height: 0; }
 
+    /* 历史记录弹窗：内容区可见滚动条（覆盖全局隐藏规则） */
+    .history-scroll-area::-webkit-scrollbar { width: 4px; height: 0; }
+    .history-scroll-area::-webkit-scrollbar-thumb { background: rgba(139,92,246,0.35); border-radius: 2px; }
+    .history-scroll-area::-webkit-scrollbar-track { background: transparent; }
+    .history-scroll-area { -webkit-overflow-scrolling: touch; }
+
+    /* 历史记录弹窗：头部固定（双保险，配合 flex 布局确保关闭按钮始终在右上角） */
+    .history-header-sticky { position: sticky; top: 0; z-index: 10; background: #fff; }
+
     .fade-in { animation: fadeIn 0.3s ease; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
@@ -58,11 +67,16 @@
   <!-- ===================== 首页 · 快速记录页 ===================== -->
   <div class="page" id="page-home" x-show="currentPage==='home'">
     <div class="bg-gradient-to-br from-purple-600 to-indigo-600 text-white px-5 pt-12 pb-6 rounded-b-3xl">
-      <div class="flex items-center justify-between mb-1">
-        <h1 class="text-xl font-bold">时间织女</h1>
-        <span class="text-xs bg-white/20 px-2 py-0.5 rounded-full" x-text="todayStr"></span>
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <h1 class="text-lg font-bold tracking-tight" style="font-family: 'Georgia', 'Palatino Linotype', 'Book Antiqua', serif; letter-spacing: 0.02em;">Her hour <span class="text-base font-bold text-white/90">· 打造我的时间花园</span></h1>
+          <p class="text-sm font-semibold text-white/70 mt-1" style="font-family: 'Georgia', 'Times New Roman', serif; letter-spacing: 0.06em;">我的时间，自有繁花</p>
+        </div>
+        <div class="text-right shrink-0 ml-3">
+          <p class="text-sm text-white/70" x-text="todayStr"></p>
+          <p class="text-xs text-white/50" x-text="weekdayStr"></p>
+        </div>
       </div>
-      <p class="text-sm text-white/80">我的时间审计师 · 随手记录每一刻</p>
     </div>
 
     <!-- 语音/文本录入区 -->
@@ -76,21 +90,12 @@
           <textarea x-model="inputText" rows="2" placeholder="语音输入或直接打字…如：陪娃读书30分钟，有点开心"
                     class="flex-1 text-sm text-gray-700 resize-none border-0 placeholder-gray-400"></textarea>
         </div>
-        <!-- 情绪标签 -->
-        <div class="flex items-center gap-2 mb-3">
-          <span class="text-xs text-gray-400">情绪：</span>
-          <template x-for="emo in emotions" :key="emo.value">
-            <button @click="toggleEmotion(emo.value)"
-                    :class="selectedEmotion===emo.value ? 'bg-purple-100 border-purple-400 text-purple-600' : 'border-gray-200 text-gray-400'"
-                    class="text-xs px-2.5 py-1 rounded-full border transition active:scale-90"
-                    x-text="emo.label"></button>
-          </template>
-        </div>
         <!-- AI分类预览 + 确认 -->
         <template x-if="inputText.trim() && aiPreview">
           <div class="mb-3 p-3 bg-gray-50 rounded-xl">
             <div class="flex items-center gap-2 mb-1">
               <span class="text-xs text-purple-500 font-medium">🤖 AI 分类建议</span>
+              <button @click="showRecordTagPicker=!showRecordTagPicker" class="text-xs text-purple-500 ml-auto">✎ 修改</button>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-sm text-gray-700" x-text="aiPreview.tag2"></span>
@@ -104,6 +109,27 @@
                   <span class="text-xs px-2 py-0.5 rounded-full text-white" :class="aiPreview.colorClassB" x-text="aiPreview.tag1b"></span>
                 </span>
               </template>
+            </div>
+            <!-- 标签修改选择器 -->
+            <div x-show="showRecordTagPicker" x-cloak class="mt-2 p-2 bg-white rounded-lg border border-purple-100">
+              <p class="text-xs text-gray-400 mb-1.5">① 选一级标签</p>
+              <div class="flex flex-wrap gap-1.5 mb-2">
+                <template x-for="g in tagGroups.filter(tg => tg.name !== '折叠时间')" :key="g.name">
+                  <button @click="aiPreview={...aiPreview, tag1:g.name, tag2:'', colorClass:g.dotClass, _editGroup:g}"
+                          :class="aiPreview.tag1===g.name ? 'text-white border-transparent' : 'border-gray-200 text-gray-600'"
+                          :style="aiPreview.tag1===g.name ? 'background:'+g.color : ''"
+                          class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="g.name"></button>
+                </template>
+              </div>
+              <p class="text-xs text-gray-400 mb-1.5" x-show="aiPreview._editGroup">② 选二级标签</p>
+              <div x-show="aiPreview._editGroup" x-cloak class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                <template x-for="tag in aiPreview._editGroup?.tags" :key="tag">
+                  <button @click="aiPreview.tag2=tag"
+                          :class="aiPreview.tag2===tag ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-600'"
+                          class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="tag"></button>
+                </template>
+              </div>
+              <button @click="showRecordTagPicker=false" class="text-xs text-gray-400 mt-2">完成</button>
             </div>
             <!-- 复合行为手动添加第二标签 -->
             <template x-if="!aiPreview.tag2b">
@@ -140,8 +166,12 @@
               <input type="number" x-model.number="aiPreview.duration" placeholder="时长min"
                      class="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1 text-gray-700">
               <span class="text-xs text-gray-400">分钟</span>
+              <button @click="inputText=''; aiPreview=null; showCompoundPicker=false; compoundTag2=''; compoundGroupB=null; showRecordTagPicker=false"
+                      class="text-xs border border-gray-200 text-gray-500 px-4 py-1.5 rounded-lg active:scale-90 transition">
+                取消
+              </button>
               <button @click="confirmRecord()"
-                      class="ml-auto text-xs bg-purple-600 text-white px-4 py-1.5 rounded-lg active:scale-90 transition">
+                      class="text-xs bg-purple-600 text-white px-4 py-1.5 rounded-lg active:scale-90 transition">
                 ✓ 确认记录
               </button>
             </div>
@@ -185,22 +215,66 @@
       </div>
     </div>
 
+    <!-- 补记 + 历史记录 按钮 -->
+    <div class="px-4 mt-3 flex gap-2">
+      <button @click="showBackfill=true" class="flex-1 bg-white border border-purple-200 text-purple-600 text-sm py-2.5 rounded-xl shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+        <span>📝</span><span>补记</span>
+      </button>
+      <button @click="showHistory=true" class="flex-1 bg-white border border-indigo-200 text-indigo-600 text-sm py-2.5 rounded-xl shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+        <span>📋</span><span>历史记录</span>
+      </button>
+    </div>
+
     <!-- 最近3条记录 -->
     <div class="px-4 mt-4 mb-24">
       <h2 class="text-sm font-semibold text-gray-700 mb-2">最近记录</h2>
       <div class="space-y-2">
-        <template x-for="(rec, i) in todayRecords.slice(0,3)" :key="rec.id || i">
-          <div class="flex items-center gap-3 bg-white rounded-xl p-3 shadow-sm">
-            <span class="pie-legend-dot" :class="rec.dotClass" style="width:12px;height:12px;"></span>
-            <div class="flex-1 min-w-0">
-              <p class="text-sm text-gray-700 truncate" x-text="rec.action"></p>
-              <p class="text-xs text-gray-400" x-text="rec.tag2 + ' · ' + rec.duration + 'min'"></p>
+        <template x-for="(rec, i) in recentRecords" :key="rec.id">
+          <div class="bg-white rounded-xl p-3 shadow-sm">
+            <!-- 查看态 -->
+            <div x-show="!rec._editing" class="flex items-center gap-3">
+              <span class="pie-legend-dot" :class="rec.dotClass" style="width:12px;height:12px;"></span>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm text-gray-700 truncate" x-text="rec.action"></p>
+                <p class="text-xs text-gray-400" x-text="rec.tag2 + ' · ' + rec.duration + 'min'"></p>
+              </div>
+              <span x-show="rec.emotion" class="text-sm" x-text="rec.emotion"></span>
+              <button @click="rec._editing=true; rec._editText=rec.action; rec._editTag2=rec.tag2; rec._editDuration=rec.duration; rec._editGroup=tagGroups.find(g=>g.name===rec.tag1)" class="text-xs text-indigo-500">编辑</button>
+              <button @click="deleteRecord(rec)" class="text-xs text-red-400">删除</button>
             </div>
-            <span x-show="rec.emotion" class="text-sm" x-text="rec.emotion"></span>
+            <!-- 编辑态 -->
+            <div x-show="rec._editing" x-cloak>
+              <textarea x-model="rec._editText" rows="2" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 mb-2"></textarea>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs text-gray-400">时长</span>
+                <input type="number" x-model.number="rec._editDuration" min="0" max="480" class="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1 text-center text-gray-700">
+                <span class="text-xs text-gray-400">分钟</span>
+              </div>
+              <div class="mb-2">
+                <p class="text-xs text-gray-400 mb-1">选一级标签</p>
+                <div class="flex flex-wrap gap-1">
+                  <template x-for="g in tagGroups.filter(tg=>tg.name!=='折叠时间')" :key="g.name">
+                    <button @click="rec._editGroup=g; rec._editTag2=''" :class="rec._editGroup?.name===g.name?'text-white border-transparent':'border-gray-200 text-gray-600'" :style="rec._editGroup?.name===g.name?'background:'+g.color:''" class="text-[10px] px-2 py-0.5 rounded border" x-text="g.name"></button>
+                  </template>
+                </div>
+              </div>
+              <div x-show="rec._editGroup" class="mb-2">
+                <p class="text-xs text-gray-400 mb-1">选二级标签</p>
+                <div class="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                  <template x-for="tag in rec._editGroup?.tags" :key="tag">
+                    <button @click="rec._editTag2=tag" :class="rec._editTag2===tag?'bg-purple-600 text-white':'border-gray-200 text-gray-600'" class="text-[10px] px-2 py-0.5 rounded border" x-text="tag"></button>
+                  </template>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button @click="rec._editing=false" class="flex-1 border border-gray-200 text-gray-500 text-xs py-2 rounded-lg">取消</button>
+                <button @click="saveEditRecord(rec)" class="flex-1 bg-purple-600 text-white text-xs py-2 rounded-lg">保存</button>
+              </div>
+            </div>
           </div>
         </template>
-        <div x-show="todayRecords.length===0" class="text-center py-8 text-sm text-gray-400">
-          今天还没有记录哦，快记一笔吧～
+        <div x-show="recentRecords.length===0" class="text-center py-8 text-sm text-gray-400">
+          还没有任何记录哦，快记一笔吧～
         </div>
       </div>
     </div>
@@ -253,7 +327,6 @@
               <span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
             </div>
             <div class="relative h-10 rounded-lg overflow-hidden flex" id="timelineBar"></div>
-            <p class="text-xs text-gray-400 mt-2">斜纹区块 = 折叠时间（复合行为）</p>
             <p x-show="blankMins>0" class="text-xs text-gray-400 mt-1">灰色区块 = 未记录时段（点击可AI推测+确认）</p>
           </div>
 
@@ -431,8 +504,8 @@
   <!-- ===================== 任务·专注页 ===================== -->
   <div class="page" id="page-tasks" x-show="currentPage==='tasks'">
     <div class="bg-gradient-to-br from-teal-500 to-cyan-600 text-white px-5 pt-12 pb-6 rounded-b-3xl">
-      <h1 class="text-xl font-bold mb-1">任务 · 专注</h1>
-      <p class="text-xs text-white/80" x-text="todayDisplay"></p>
+      <h1 class="text-xl font-bold mb-2" style="font-family: 'Georgia', 'Palatino Linotype', serif; letter-spacing: 0.04em;">人生项目投资清单</h1>
+      <p class="text-sm text-white/80 italic mt-1" style="font-family: 'Georgia', 'Times New Roman', serif; letter-spacing: 0.06em;">The journey is the reward.</p>
     </div>
 
     <div class="px-4 -mt-2 space-y-4 mb-24">
@@ -443,18 +516,42 @@
           <div class="flex items-center gap-2">
             <input type="text" x-model="focusTimer.taskName" placeholder="临时专注，输入任务名" class="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700"
                    @input="focusTimer.taskName.trim() && (focusTimer.preview = matchTag(focusTimer.taskName))">
-            <button @click="startFocusTimer()" :disabled="!focusTimer.taskName.trim()" class="bg-purple-600 text-white text-sm px-4 py-2 rounded-lg active:scale-90 disabled:opacity-40 whitespace-nowrap">⏱ 开始</button>
+            <button @click="startFocusTimer()" :disabled="!focusTimer.taskName.trim()" class="bg-purple-600 text-white text-sm px-4 py-2 rounded-lg active:scale-90 disabled:opacity-40 whitespace-nowrap">开始专注</button>
           </div>
-          <div x-show="focusTimer.preview" class="mt-2 flex items-center gap-2 text-xs">
-            <span class="text-purple-500">🤖</span>
-            <span class="text-gray-700" x-text="focusTimer.preview?.tag2"></span>
-            <span class="text-gray-300">→</span>
-            <span class="px-2 py-0.5 rounded-full text-white text-xs" :class="focusTimer.preview?.colorClass" x-text="focusTimer.preview?.tag1"></span>
+          <div x-show="focusTimer.preview" class="mt-2">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-purple-500">🤖</span>
+              <span class="text-gray-700" x-text="focusTimer.preview?.tag2"></span>
+              <span class="text-gray-300">→</span>
+              <span class="px-2 py-0.5 rounded-full text-white text-xs" :class="focusTimer.preview?.colorClass" x-text="focusTimer.preview?.tag1"></span>
+              <button @click="showFocusTagPicker=!showFocusTagPicker" class="text-xs text-purple-500 ml-auto">✎ 修改</button>
+            </div>
+            <!-- 标签修改选择器 -->
+            <div x-show="showFocusTagPicker" x-cloak class="mt-2 p-2 bg-gray-50 rounded-lg border border-purple-100">
+              <p class="text-xs text-gray-400 mb-1.5">① 选一级标签</p>
+              <div class="flex flex-wrap gap-1.5 mb-2">
+                <template x-for="g in tagGroups.filter(tg => tg.name !== '折叠时间')" :key="g.name">
+                  <button @click="focusTimer.preview={...focusTimer.preview, tag1:g.name, tag2:'', colorClass:g.dotClass, _editGroup:g}"
+                          :class="focusTimer.preview?.tag1===g.name ? 'text-white border-transparent' : 'border-gray-200 text-gray-600'"
+                          :style="focusTimer.preview?.tag1===g.name ? 'background:'+g.color : ''"
+                          class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="g.name"></button>
+                </template>
+              </div>
+              <p class="text-xs text-gray-400 mb-1.5" x-show="focusTimer.preview?._editGroup">② 选二级标签</p>
+              <div x-show="focusTimer.preview?._editGroup" x-cloak class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                <template x-for="tag in focusTimer.preview?._editGroup?.tags" :key="tag">
+                  <button @click="focusTimer.preview.tag2=tag"
+                          :class="focusTimer.preview?.tag2===tag ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-600'"
+                          class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="tag"></button>
+                </template>
+              </div>
+              <button @click="showFocusTagPicker=false" class="text-xs text-gray-400 mt-2">完成</button>
+            </div>
           </div>
         </div>
 
-        <!-- 计时中：显示计时面板 -->
-        <div x-show="focusTimer.running" x-cloak>
+        <!-- 计时中：全屏专注面板 -->
+        <div x-show="focusTimer.running" x-cloak class="bg-white rounded-2xl p-5">
           <div class="text-center mb-4">
             <p class="text-sm text-gray-600 font-medium mb-1" x-text="focusTimer.taskName"></p>
             <p class="text-xs text-gray-400 mb-3">
@@ -467,9 +564,9 @@
           </div>
           <div class="flex gap-2">
             <button @click="togglePauseFocus()" class="flex-1 border border-gray-200 text-gray-600 text-sm py-2.5 rounded-xl active:scale-95 transition">
-              <span x-text="focusTimer.paused ? '▶ 继续' : '⏸ 暂停'"></span>
+              <span x-text="focusTimer.paused ? '继续' : '暂停'"></span>
             </button>
-            <button @click="stopFocusTimer()" class="flex-1 bg-red-500 text-white text-sm py-2.5 rounded-xl active:scale-95 transition">⏹ 结束</button>
+            <button @click="stopFocusTimer()" class="flex-1 bg-red-500 text-white text-sm py-2.5 rounded-xl active:scale-95 transition">结束</button>
           </div>
         </div>
       </div>
@@ -477,115 +574,209 @@
       <!-- 今日专注统计 -->
       <div class="bg-white rounded-2xl shadow-lg p-4" x-show="todayFocusMins>0">
         <h2 class="text-sm font-semibold text-gray-700 mb-2">📊 今日专注统计</h2>
-        <div class="grid grid-cols-3 gap-3 text-center">
+        <!-- 一级菜单：汇总 -->
+        <div class="grid grid-cols-3 gap-3 text-center mb-3 pb-3 border-b border-gray-100">
           <div>
-            <p class="text-xs text-gray-400 mb-1">专注时长</p>
-            <p class="text-lg font-bold text-purple-600" x-text="todayFocusMins + 'min'"></p>
+            <p class="text-xs text-gray-400 mb-1">专注任务</p>
+            <p class="text-lg font-bold text-purple-600" x-text="focusTaskStats.total + '项'"></p>
           </div>
           <div>
             <p class="text-xs text-gray-400 mb-1">专注次数</p>
             <p class="text-lg font-bold text-teal-500" x-text="todayFocusCount + '次'"></p>
           </div>
           <div>
-            <p class="text-xs text-gray-400 mb-1">最长专注</p>
-            <p class="text-lg font-bold text-indigo-500" x-text="todayMaxFocus + 'min'"></p>
+            <p class="text-xs text-gray-400 mb-1">专注时长</p>
+            <p class="text-lg font-bold text-indigo-500" x-text="todayFocusMins + 'min'"></p>
+          </div>
+        </div>
+        <!-- 二级菜单：每项任务明细 -->
+        <button @click="showFocusDetail=!showFocusDetail" class="flex items-center justify-between w-full text-xs text-gray-400">
+          <span>每项任务专注详情</span>
+          <span x-text="showFocusDetail ? '▲ 收起' : '▼ 展开'"></span>
+        </button>
+        <div x-show="showFocusDetail" x-cloak class="mt-2 space-y-2">
+          <template x-for="(stat, name) in focusTaskStats.details" :key="name">
+            <div class="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-600" x-text="name"></span>
+              <div class="flex items-center gap-3 text-xs text-gray-400">
+                <span x-text="stat.count + '次'"></span>
+                <span x-text="stat.mins + 'min'"></span>
+              </div>
+            </div>
+          </template>
+          <div x-show="!focusTaskStats.details || Object.keys(focusTaskStats.details).length===0" class="text-center py-2">
+            <p class="text-xs text-gray-400">暂无明细数据</p>
           </div>
         </div>
       </div>
 
-      <!-- 任务打卡清单 -->
+      <!-- 任务打卡清单（重构：周期Tab+日历画布+任务列表） -->
       <div class="bg-white rounded-2xl shadow-lg p-4">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-sm font-semibold text-gray-700">📋 任务清单</h2>
-          <button @click="showNewTask=true" class="text-xs bg-purple-600 text-white px-3 py-1.5 rounded-lg active:scale-90 transition">+ 新建任务</button>
+        <!-- 周期切换 Tab -->
+        <div class="flex items-center gap-1 mb-4 border-b border-gray-100 pb-3">
+          <button @click="taskView='day'" :class="taskView==='day' ? 'bg-purple-600 text-white' : 'text-gray-400 bg-gray-50'" class="text-xs px-3 py-1.5 rounded-lg transition">日</button>
+          <button @click="taskView='week'" :class="taskView==='week' ? 'bg-purple-600 text-white' : 'text-gray-400 bg-gray-50'" class="text-xs px-3 py-1.5 rounded-lg transition">周</button>
+          <button @click="taskView='month'" :class="taskView==='month' ? 'bg-purple-600 text-white' : 'text-gray-400 bg-gray-50'" class="text-xs px-3 py-1.5 rounded-lg transition">月</button>
+          <button @click="taskView='year'" :class="taskView==='year' ? 'bg-purple-600 text-white' : 'text-gray-400 bg-gray-50'" class="text-xs px-3 py-1.5 rounded-lg transition">年</button>
+          <button @click="taskView='schedule'" :class="taskView==='schedule' ? 'bg-purple-600 text-white' : 'text-gray-400 bg-gray-50'" class="text-xs px-3 py-1.5 rounded-lg transition">日程</button>
+          <span class="ml-auto text-xs text-gray-400" x-text="taskViewLabel"></span>
         </div>
 
-        <!-- 进行中任务 -->
-        <p class="text-xs text-gray-400 mb-2" x-show="activeTasks.length>0">进行中</p>
-        <div class="space-y-2 mb-4">
-          <template x-for="task in activeTasks" :key="task.id">
-            <div class="rounded-xl border-2 border-purple-200 p-3">
+        <!-- 日视图 -->
+        <div x-show="taskView==='day'" class="mb-4">
+          <div class="text-center py-4 bg-purple-50 rounded-xl mb-3">
+            <p class="text-xs text-gray-400" x-text="selectedTaskDate ? selectedTaskDate : todayDisplay"></p>
+            <p class="text-2xl font-bold text-purple-600 mt-1" x-text="filteredTasks.length + '项任务'"></p>
+          </div>
+        </div>
+
+        <!-- 周视图 -->
+        <div x-show="taskView==='week'" x-cloak class="mb-4">
+          <div class="grid grid-cols-7 gap-1">
+            <template x-for="(d, i) in weekDays" :key="i">
+              <div class="text-center py-2 rounded-lg cursor-pointer hover:bg-purple-50 active:scale-95 transition" :class="d.isToday ? 'bg-purple-100' : 'bg-gray-50'" @click="selectTaskDate(d.fullDate)">
+                <p class="text-[10px] text-gray-400" x-text="d.label"></p>
+                <p class="text-xs font-bold mt-0.5" :class="d.isToday ? 'text-purple-600' : 'text-gray-600'" x-text="d.date"></p>
+                <p class="text-[10px] text-gray-400 mt-0.5" x-show="d.count>0" x-text="d.count + '项'"></p>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 月视图 -->
+        <div x-show="taskView==='month'" x-cloak class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <button @click="changeMonth(-1)" class="text-gray-400 text-sm">‹</button>
+            <span class="text-xs font-medium text-gray-600" x-text="calMonthLabel"></span>
+            <button @click="changeMonth(1)" class="text-gray-400 text-sm">›</button>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center">
+            <template x-for="w in ['日','一','二','三','四','五','六']" :key="w">
+              <span class="text-[10px] text-gray-400 py-1" x-text="w"></span>
+            </template>
+            <template x-for="(d, i) in monthGrid" :key="i">
+              <div class="text-center py-1.5 rounded text-[11px] cursor-pointer hover:bg-purple-50 active:scale-95 transition" :class="d.isToday ? 'bg-purple-100 text-purple-600 font-bold' : d.inMonth ? 'text-gray-600' : 'text-gray-300'" @click="d.inMonth && selectTaskDate(d.fullDate)">
+                <span x-text="d.day"></span>
+                <span x-show="d.count>0" class="block text-[9px] text-purple-400" x-text="d.count + '项'"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 年视图 -->
+        <div x-show="taskView==='year'" x-cloak class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <button @click="changeYear(-1)" class="text-gray-400 text-sm">‹</button>
+            <span class="text-xs font-medium text-gray-600" x-text="calYearLabel"></span>
+            <button @click="changeYear(1)" class="text-gray-400 text-sm">›</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <template x-for="m in 12" :key="m">
+              <div class="text-center py-3 rounded-lg" :class="isCurrentMonth(m) ? 'bg-purple-100' : 'bg-gray-50'" @click="taskView='month'; calMonth=m-1">
+                <p class="text-xs font-medium" :class="isCurrentMonth(m) ? 'text-purple-600' : 'text-gray-600'" x-text="m + '月'"></p>
+                <p class="text-[10px] text-gray-400 mt-0.5" x-show="yearMonthCount(m)>0" x-text="yearMonthCount(m) + '项'"></p>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 日程视图 -->
+        <div x-show="taskView==='schedule'" x-cloak class="mb-4">
+          <p class="text-xs text-gray-400 text-center py-4">全部任务日程列表</p>
+        </div>
+
+        <!-- 任务卡片列表 -->
+        <div class="space-y-2">
+          <template x-for="task in filteredTasks" :key="task.id">
+            <div class="rounded-xl border-2 p-3 cursor-pointer active:scale-[0.98] transition" :class="task.status==='completed' ? 'border-green-200 bg-green-50' : task.status==='paused' ? 'border-gray-200 bg-gray-50 opacity-75' : 'border-purple-200'" @click="task._expanded = !task._expanded">
               <div class="flex items-start gap-2 mb-1">
-                <span class="text-sm font-medium text-gray-700 flex-1" x-text="task.name"></span>
+                <span class="text-sm font-medium flex-1" :class="task.status==='completed' ? 'text-green-600 line-through' : task.status==='paused' ? 'text-gray-500' : 'text-gray-700'" x-text="task.name"></span>
                 <span class="text-xs px-1.5 py-0.5 rounded text-white" :class="task.dotClass || 'bg-flow'" x-text="task.tag1"></span>
+                <span x-show="task.tag2b" class="text-xs px-1.5 py-0.5 rounded text-white bg-teal-500">折叠</span>
+                <span class="text-gray-300 text-xs" x-text="task._expanded ? '▲' : '▼'"></span>
               </div>
-              <div class="flex items-center gap-2 text-xs text-gray-400 mb-2">
+              <div class="flex items-center gap-2 text-xs text-gray-400 mb-1">
                 <span x-text="task.tag2"></span>
-                <span x-show="task.todayMins>0" class="text-purple-500" x-text="'今日' + task.todayMins + 'min'"></span>
-                <span x-show="task.totalMins>0" x-text="'累计' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min')"></span>
+                <span x-show="task.tag2b" x-text="'+ '+task.tag2b"></span>
+                <span x-show="task.todayMins>0" class="text-purple-500" x-text="'今日'+task.todayMins+'min'"></span>
+                <span x-show="task.totalMins>0" x-text="'累计'+(task.totalMins/60>=1?(task.totalMins/60).toFixed(1)+'h':task.totalMins+'min')"></span>
+                <span class="text-gray-300" x-text="taskPeriodLabel(task)"></span>
               </div>
-              <div class="flex gap-1.5">
-                <button @click="startTaskFocus(task)" class="flex-1 bg-purple-600 text-white text-xs py-1.5 rounded-lg active:scale-90">⏱ 专注</button>
-                <button @click="openAddMins(task)" class="flex-1 border border-purple-200 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">+ 时长</button>
-                <button @click="toggleTaskMenu(task)" class="px-2.5 border border-gray-200 text-gray-400 text-xs py-1.5 rounded-lg active:scale-90">⋯</button>
-              </div>
-              <!-- ⋯ 菜单 -->
-              <div x-show="task._showMenu" x-cloak class="flex gap-1.5 mt-2 fade-in">
-                <button @click="pauseTask(task); task._showMenu=false" class="flex-1 border border-gray-200 text-gray-500 text-xs py-1.5 rounded-lg">⏸ 暂停</button>
-                <button @click="completeTask(task); task._showMenu=false" class="flex-1 border border-green-300 text-green-600 text-xs py-1.5 rounded-lg">✓ 完成</button>
+              <!-- 展开的操作按钮 -->
+              <div x-show="task._expanded" x-cloak class="mt-2 fade-in" @click.stop>
+                <!-- 未完成（进行中） -->
+                <template x-if="task.status==='active'">
+                  <div>
+                    <!-- 第一行：主要操作 -->
+                    <div class="flex gap-1.5 w-full mb-1.5">
+                      <button @click="startTaskFocus(task)" class="flex-1 bg-purple-600 text-white text-xs py-1.5 rounded-lg active:scale-90">开始专注</button>
+                      <button @click="openAddMins(task)" class="flex-1 border border-purple-200 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">添加时长</button>
+                      <button @click="task._showMore = !task._showMore" class="px-2.5 border border-gray-200 text-gray-400 text-xs py-1.5 rounded-lg active:scale-90">
+                        <span x-text="task._showMore ? '收起' : '更多'"></span>
+                      </button>
+                    </div>
+                    <!-- 第二行：次要操作（折叠） -->
+                    <div x-show="task._showMore" x-cloak class="flex flex-wrap gap-1.5 w-full">
+                      <button @click="pauseTask(task)" class="flex-1 border border-gray-200 text-gray-500 text-xs py-1.5 rounded-lg active:scale-90">暂停</button>
+                      <button @click="openEditTask(task)" class="flex-1 border border-blue-200 text-blue-600 text-xs py-1.5 rounded-lg active:scale-90">修改</button>
+                      <button @click="completeTask(task)" class="flex-1 border border-green-300 text-green-600 text-xs py-1.5 rounded-lg active:scale-90">完成</button>
+                      <button @click="deleteTask(task)" class="flex-1 border border-red-200 text-red-400 text-xs py-1.5 rounded-lg active:scale-90">删除</button>
+                    </div>
+                  </div>
+                </template>
+                <!-- 暂停 -->
+                <template x-if="task.status==='paused'">
+                  <div>
+                    <div class="flex gap-1.5 w-full mb-1.5">
+                      <button @click="resumeTask(task)" class="flex-1 border border-purple-300 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">恢复</button>
+                      <button @click="openAddMins(task)" class="flex-1 border border-purple-200 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">添加时长</button>
+                      <button @click="task._showMore = !task._showMore" class="px-2.5 border border-gray-200 text-gray-400 text-xs py-1.5 rounded-lg active:scale-90">
+                        <span x-text="task._showMore ? '收起' : '更多'"></span>
+                      </button>
+                    </div>
+                    <div x-show="task._showMore" x-cloak class="flex flex-wrap gap-1.5 w-full">
+                      <button @click="openEditTask(task)" class="flex-1 border border-blue-200 text-blue-600 text-xs py-1.5 rounded-lg active:scale-90">修改</button>
+                      <button @click="completeTask(task)" class="flex-1 border border-green-300 text-green-600 text-xs py-1.5 rounded-lg active:scale-90">完成</button>
+                      <button @click="deleteTask(task)" class="flex-1 border border-red-200 text-red-400 text-xs py-1.5 rounded-lg active:scale-90">删除</button>
+                    </div>
+                  </div>
+                </template>
+                <!-- 已完成：仅删除 -->
+                <template x-if="task.status==='completed'">
+                  <div class="flex gap-1.5 w-full">
+                    <button @click="deleteTask(task)" class="flex-1 border border-red-200 text-red-400 text-xs py-1.5 rounded-lg active:scale-90">删除</button>
+                  </div>
+                </template>
               </div>
             </div>
           </template>
-        </div>
-
-        <!-- 已暂停任务 -->
-        <div x-show="pausedTasks.length>0" x-cloak class="mb-4">
-          <button @click="showPaused=!showPaused" class="text-xs text-gray-400 mb-2 flex items-center gap-1">
-            <span x-text="showPaused ? '▼' : '▶'"></span>
-            <span x-text="'已暂停（' + pausedTasks.length + '）'"></span>
-          </button>
-          <div x-show="showPaused" x-cloak class="space-y-2">
-            <template x-for="task in pausedTasks" :key="task.id">
-              <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 opacity-75">
-                <div class="flex items-start gap-2 mb-1">
-                  <span class="text-sm text-gray-500 flex-1" x-text="task.name"></span>
-                  <span class="text-xs text-gray-400" x-text="task.tag1"></span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-gray-400 mb-2">
-                  <span x-show="task.totalMins>0" x-text="'已投入' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min') + '，恢复后继续累加'"></span>
-                </div>
-                <div class="flex gap-1.5">
-                  <button @click="resumeTask(task)" class="flex-1 border border-purple-300 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">▶ 恢复</button>
-                  <button @click="openAddMins(task)" class="flex-1 border border-purple-200 text-purple-600 text-xs py-1.5 rounded-lg active:scale-90">+ 时长</button>
-                  <button @click="completeTask(task)" class="flex-1 border border-green-300 text-green-600 text-xs py-1.5 rounded-lg active:scale-90">✓ 完成</button>
-                </div>
-              </div>
-            </template>
+          <div x-show="filteredTasks.length===0" class="text-center py-6">
+            <p class="text-xs text-gray-400">当前周期暂无任务</p>
           </div>
-        </div>
-
-        <!-- 已完成任务 -->
-        <div x-show="completedTasks.length>0" x-cloak>
-          <button @click="showCompleted=!showCompleted" class="text-xs text-gray-400 mb-2 flex items-center gap-1">
-            <span x-text="showCompleted ? '▼' : '▶'"></span>
-            <span x-text="'已完成（' + completedTasks.length + '）'"></span>
-          </button>
-          <div x-show="showCompleted" x-cloak class="space-y-2">
-            <template x-for="task in completedTasks" :key="task.id">
-              <div class="rounded-xl border border-green-200 bg-green-50 p-3">
-                <div class="flex items-center gap-2">
-                  <span class="text-sm text-green-600 flex-1 line-through" x-text="task.name"></span>
-                  <span class="text-xs text-green-500" x-show="task.totalMins>0" x-text="'累计' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min')"></span>
-                  <button @click="deleteTask(task)" class="text-xs text-gray-300 hover:text-red-400 w-5 h-5 flex items-center justify-center">✕</button>
-                </div>
-              </div>
-            </template>
-          </div>
-        </div>
-
-        <!-- 空状态 -->
-        <div x-show="tasks.length===0" class="text-center py-6">
-          <p class="text-xs text-gray-400">还没有任务，点上方"+ 新建任务"创建一个吧</p>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 新建任务弹窗 -->
+  <!-- 悬浮加号按钮 -->
+  <button x-show="currentPage==='tasks'" @click="showNewTask=true" class="fixed right-5 bottom-24 z-40 w-12 h-12 rounded-full bg-purple-600 text-white text-2xl shadow-lg flex items-center justify-center active:scale-90 transition">+</button>
+
+  <!-- 新建任务弹窗（扩展版） -->
   <div x-show="showNewTask" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showNewTask=false">
-    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:360px;">
+    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:380px;">
       <h3 class="text-sm font-semibold text-gray-700 mb-4 text-center">新建任务</h3>
-      <input type="text" x-model="newTaskName" @input="newTaskName.trim() ? (newTaskPreview = matchTag(newTaskName)) : (newTaskPreview = null)" placeholder="任务名称（如：读完《时间贫困》）" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 mb-3">
+      <input type="text" x-model="newTaskName" @input="newTaskName.trim() ? (newTaskPreview = matchTag(newTaskName)) : (newTaskPreview = null)" placeholder="任务名称" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 mb-3">
+
+      <!-- 周期选择 -->
+      <div class="mb-3">
+        <span class="text-xs text-gray-400 block mb-1.5">任务周期</span>
+        <div class="flex flex-wrap gap-1.5">
+          <template x-for="p in [{v:'day',l:'今天'},{v:'week',l:'本周'},{v:'month',l:'本月'},{v:'year',l:'今年'},{v:'custom',l:'自定义'}]" :key="p.v">
+            <button @click="newTaskPeriod=p.v; newTaskEndDate=getPeriodEndDate(p.v)||newTaskEndDate" :class="newTaskPeriod===p.v ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-500'" class="text-xs px-3 py-1.5 rounded-lg border transition" x-text="p.l + '任务'"></button>
+          </template>
+        </div>
+      </div>
+
       <!-- AI 分类预览 -->
       <div x-show="newTaskPreview" class="mb-3 flex items-center gap-2 text-xs">
         <span class="text-purple-500">🤖 AI 分类：</span>
@@ -594,7 +785,7 @@
         <span class="px-2 py-0.5 rounded-full text-white text-xs" :class="newTaskPreview?.colorClass" x-text="newTaskPreview?.tag1"></span>
         <button @click="showTaskTagPicker=true" class="text-xs text-purple-500 ml-1">✎ 修改</button>
       </div>
-      <!-- 标签修改 -->
+      <!-- 标签修改 + 复合行为 -->
       <div x-show="showTaskTagPicker" x-cloak class="mb-3 p-2 bg-gray-50 rounded-lg">
         <p class="text-xs text-gray-400 mb-1.5">① 选一级标签</p>
         <div class="flex flex-wrap gap-1.5 mb-2">
@@ -603,20 +794,41 @@
           </template>
         </div>
         <p class="text-xs text-gray-400 mb-1.5" x-show="newTaskPreview?.group">② 选二级标签</p>
-        <div x-show="newTaskPreview?.group" x-cloak class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+        <div x-show="newTaskPreview?.group" x-cloak class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto mb-2">
           <template x-for="tag in newTaskPreview?.group?.tags" :key="tag">
             <button @click="newTaskPreview.tag2=tag" :class="newTaskPreview?.tag2===tag ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-600'" class="text-xs px-2.5 py-1 rounded-lg border transition" x-text="tag"></button>
           </template>
         </div>
+        <!-- 复合行为 -->
+        <button @click="showCompoundTaskTag=!showCompoundTaskTag" x-show="!newTaskPreview?.tag2b" class="text-xs text-teal-600 border border-teal-300 px-2 py-1 rounded-lg mt-1">+ 添加第二行为（复合）</button>
+        <div x-show="showCompoundTaskTag" x-cloak class="mt-2">
+          <p class="text-xs text-gray-400 mb-1">选第二个行为标签</p>
+          <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+            <template x-for="g in tagGroups.filter(tg => tg.name !== '折叠时间')" :key="g.name">
+              <template x-for="tag in g.tags" :key="tag">
+                <button @click="setCompoundTask(g, tag)" :class="newTaskPreview?.tag2b===tag ? 'bg-teal-500 text-white border-teal-500' : 'border-gray-200 text-gray-600'" class="text-xs px-2 py-1 rounded-lg border transition" x-text="tag"></button>
+              </template>
+            </template>
+          </div>
+          <button @click="showCompoundTaskTag=false; if(newTaskPreview) { newTaskPreview.tag2b=null; newTaskPreview.tag1b=null; newTaskPreview.colorClassB=null; }" x-show="newTaskPreview?.tag2b" class="text-xs text-gray-400 mt-1">取消复合</button>
+        </div>
         <button @click="showTaskTagPicker=false" class="text-xs text-gray-400 mt-2">完成</button>
       </div>
-      <!-- 重复设置 -->
-      <div class="mb-4 flex items-center gap-2">
-        <label class="text-xs text-gray-400">每日重复</label>
-        <button @click="newTaskRepeat=!newTaskRepeat" :class="newTaskRepeat ? 'bg-purple-600' : 'bg-gray-300'" class="relative w-10 h-5 rounded-full transition">
-          <span :class="newTaskRepeat ? 'translate-x-5' : 'translate-x-0.5'" class="absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow"></span>
-        </button>
+
+      <!-- 截止时间（日期选择器，选填，范围受标签限制） -->
+      <div class="mb-3">
+        <label class="text-xs text-gray-400 block mb-1">截止时间（选填）</label>
+        <input type="date" x-model="newTaskEndDate"
+               :min="newTaskPeriod==='custom' ? '' : newTaskDate"
+               :max="getPeriodEndDate(newTaskPeriod)"
+               class="w-full text-sm border border-gray-200 rounded-lg px-2 py-1.5 text-gray-700">
+        <p class="text-[10px] text-gray-400 mt-1" x-show="newTaskPeriod==='day'" x-text="'仅限今天'"></p>
+        <p class="text-[10px] text-gray-400 mt-1" x-show="newTaskPeriod==='week'" x-text="'可选：'+newTaskDate+' 至 '+getPeriodEndDate('week')"></p>
+        <p class="text-[10px] text-gray-400 mt-1" x-show="newTaskPeriod==='month'" x-text="'可选：'+newTaskDate+' 至 '+getPeriodEndDate('month')"></p>
+        <p class="text-[10px] text-gray-400 mt-1" x-show="newTaskPeriod==='year'" x-text="'可选：'+newTaskDate+' 至 '+getPeriodEndDate('year')"></p>
+        <p class="text-[10px] text-gray-400 mt-1" x-show="newTaskPeriod==='custom'" x-text="'可选任意日期'"></p>
       </div>
+
       <div class="flex gap-2">
         <button @click="showNewTask=false; newTaskName=''" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
         <button @click="createTask()" :disabled="!newTaskName.trim()" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 disabled:opacity-40">确认创建</button>
@@ -638,9 +850,157 @@
           <button @click="addMinsValue=m" :class="addMinsValue===m ? 'bg-purple-600 text-white' : 'border border-gray-200 text-gray-500'" class="text-xs px-2.5 py-1 rounded-lg transition" x-text="m + 'min'"></button>
         </template>
       </div>
+      <div class="flex items-center gap-2 mb-3">
+        <span class="text-xs text-gray-400">日期</span>
+        <input type="date" x-model="addMinsDate" :max="getDateStr(0)" class="text-sm border border-gray-200 rounded-lg px-2 py-1.5 text-gray-700">
+      </div>
       <div class="flex gap-2">
         <button @click="showAddMins=false; addMinsValue=0" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
         <button @click="confirmAddMins()" :disabled="!addMinsValue || addMinsValue<1" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 disabled:opacity-40">确认添加</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 完成任务弹窗 -->
+  <div x-show="showCompleteTask" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showCompleteTask=false">
+    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:340px;">
+      <h3 class="text-sm font-semibold text-gray-700 mb-1 text-center">✓ 完成任务</h3>
+      <p class="text-xs text-gray-400 mb-4 text-center" x-text="completeTaskTarget?.name"></p>
+      <div class="flex items-center justify-center gap-2 mb-4">
+        <input type="number" x-model.number="completeTaskMins" min="0" max="480" placeholder="0" class="w-24 text-2xl text-center font-bold border border-gray-200 rounded-lg px-2 py-2 text-green-600">
+        <span class="text-sm text-gray-400">分钟（选填）</span>
+      </div>
+      <div class="flex flex-wrap gap-1.5 justify-center mb-4">
+        <template x-for="m in [15,30,60,90,120]" :key="m">
+          <button @click="completeTaskMins=m" :class="completeTaskMins===m ? 'bg-green-600 text-white' : 'border border-gray-200 text-gray-500'" class="text-xs px-2.5 py-1 rounded-lg transition" x-text="m + 'min'"></button>
+        </template>
+      </div>
+      <div class="flex gap-2">
+        <button @click="showCompleteTask=false; completeTaskMins=0" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
+        <button @click="confirmCompleteTask()" class="flex-1 bg-green-600 text-white text-sm py-2.5 rounded-xl active:scale-95">确认完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 修改任务弹窗 -->
+  <div x-show="showEditTask" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showEditTask=false">
+    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:380px;">
+      <h3 class="text-sm font-semibold text-gray-700 mb-4 text-center">修改任务</h3>
+      <input type="text" x-model="editTaskName" placeholder="任务名称" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 text-gray-700 mb-3">
+      <div class="mb-3">
+        <label class="text-xs text-gray-400 block mb-1.5">截止时间</label>
+        <input type="date" x-model="editTaskEndDate" class="w-full text-sm border border-gray-200 rounded-lg px-2 py-1.5 text-gray-700">
+      </div>
+      <div class="mb-4">
+        <span class="text-xs text-gray-400 block mb-1.5">标签</span>
+        <div class="flex flex-wrap gap-1.5">
+          <template x-for="p in [{v:'day',l:'今天'},{v:'week',l:'本周'},{v:'month',l:'本月'},{v:'year',l:'今年'},{v:'custom',l:'自定义'}]" :key="p.v">
+            <button @click="editTaskPeriod=p.v; editTaskEndDate=getPeriodEndDate(p.v)||editTaskEndDate" :class="editTaskPeriod===p.v ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-500'" class="text-xs px-3 py-1.5 rounded-lg border transition" x-text="p.l + '任务'"></button>
+          </template>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button @click="showEditTask=false" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
+        <button @click="confirmEditTask()" :disabled="!editTaskName.trim()" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 disabled:opacity-40">保存修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 补记弹窗 -->
+  <div x-show="showBackfill" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showBackfill=false">
+    <div @click.stop class="bg-white w-full rounded-2xl p-5 slide-up" style="max-width:380px;">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-sm font-semibold text-gray-700">📝 补记过往事项</h3>
+        <button @click="showBackfill=false" class="text-gray-400 text-lg">✕</button>
+      </div>
+      <div class="flex items-center gap-3 mb-3">
+        <button @click="backfillVoice=!backfillVoice" class="flex items-center justify-center w-10 h-10 rounded-full bg-purple-100 text-purple-600 shrink-0 active:scale-90 transition">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5a3 3 0 003 3z"/><path d="M19 11a1 1 0 10-2 0 5 5 0 01-10 0 1 1 0 10-2 0 7 7 0 006 6.92V20H8a1 1 0 000 2h8a1 1 0 000-2h-3v-2.08A7 7 0 0019 11z"/></svg>
+        </button>
+        <textarea x-model="backfillText" rows="2" placeholder="输入过往事项…如：昨天陪娃读书30分钟" class="flex-1 text-sm text-gray-700 resize-none border border-gray-200 rounded-lg px-3 py-2" @input="backfillText.trim() && (backfillPreview = matchTag(backfillText))"></textarea>
+      </div>
+      <div x-show="backfillPreview" class="mb-3 flex items-center gap-2 text-xs">
+        <span class="text-purple-500">🤖 AI 分类：</span>
+        <span class="text-gray-700" x-text="backfillPreview?.tag2"></span>
+        <span class="text-gray-300">→</span>
+        <span class="px-2 py-0.5 rounded-full text-white text-xs" :class="backfillPreview?.colorClass" x-text="backfillPreview?.tag1"></span>
+      </div>
+      <div class="mb-3">
+        <label class="text-xs text-gray-400 block mb-1.5">选择日期</label>
+        <input type="date" x-model="backfillDate" :max="getDateStr(0)" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700">
+      </div>
+      <div class="mb-4 flex items-center gap-2">
+        <span class="text-xs text-gray-400">时长</span>
+        <input type="number" x-model.number="backfillDuration" min="1" max="480" placeholder="30" class="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1.5 text-center text-gray-700">
+        <span class="text-xs text-gray-400">分钟</span>
+      </div>
+      <div class="flex gap-2">
+        <button @click="showBackfill=false; backfillText=''" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
+        <button @click="confirmBackfill()" :disabled="!backfillText.trim()" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95 disabled:opacity-40">确认补记</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 历史记录弹窗 -->
+  <div x-show="showHistory" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 px-6" @click="showHistory=false">
+    <div @click.stop class="bg-white w-full rounded-2xl slide-up flex flex-col" style="max-width:400px; max-height:80vh;">
+      <!-- 固定头部（不随内容滚动） -->
+      <div class="history-header-sticky flex items-center justify-between p-5 pb-3 border-b border-gray-100 shrink-0">
+        <h3 class="text-sm font-semibold text-gray-700">📋 历史记录</h3>
+        <button @click="showHistory=false" class="text-gray-400 text-lg w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">✕</button>
+      </div>
+      <!-- 可滚动内容区 -->
+      <div class="history-scroll-area p-5 pt-3 space-y-2 overflow-y-auto flex-1">
+        <template x-for="rec in historyRecords" :key="rec.id">
+          <div class="rounded-xl border border-gray-200 p-3">
+            <div x-show="!rec._editing">
+              <div class="flex items-start gap-2 mb-1">
+                <span class="pie-legend-dot" :class="rec.dotClass" style="width:10px;height:10px;"></span>
+                <span class="text-xs text-gray-400 flex-1" x-text="rec.date + ' ' + (rec.time || '')"></span>
+                <button @click="rec._editing=true; rec._editText=rec.action; rec._editTag2=rec.tag2; rec._editDuration=rec.duration; rec._editGroup=tagGroups.find(g=>g.name===rec.tag1)" class="text-xs text-indigo-500">编辑</button>
+                <button @click="deleteRecord(rec)" class="text-xs text-red-400">删除</button>
+              </div>
+              <p class="text-sm text-gray-700 mb-1" x-text="rec.action"></p>
+              <div class="flex items-center gap-2 text-xs text-gray-400">
+                <span x-text="rec.tag1"></span>
+                <span x-show="rec.tag2" x-text="'·'+rec.tag2"></span>
+                <span x-show="rec.tag2b" x-text="'+ '+rec.tag2b"></span>
+                <span x-show="rec.duration" x-text="rec.duration+'min'"></span>
+              </div>
+            </div>
+            <div x-show="rec._editing" x-cloak>
+              <textarea x-model="rec._editText" rows="2" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 mb-2"></textarea>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs text-gray-400">时长</span>
+                <input type="number" x-model.number="rec._editDuration" min="0" max="480" class="w-20 text-sm border border-gray-200 rounded-lg px-2 py-1 text-center text-gray-700">
+                <span class="text-xs text-gray-400">分钟</span>
+              </div>
+              <div class="mb-2">
+                <p class="text-xs text-gray-400 mb-1">选一级标签</p>
+                <div class="flex flex-wrap gap-1">
+                  <template x-for="g in tagGroups.filter(tg=>tg.name!=='折叠时间')" :key="g.name">
+                    <button @click="rec._editGroup=g; rec._editTag2=''" :class="rec._editGroup?.name===g.name?'text-white border-transparent':'border-gray-200 text-gray-600'" :style="rec._editGroup?.name===g.name?'background:'+g.color:''" class="text-[10px] px-2 py-0.5 rounded border" x-text="g.name"></button>
+                  </template>
+                </div>
+              </div>
+              <div x-show="rec._editGroup" class="mb-2">
+                <p class="text-xs text-gray-400 mb-1">选二级标签</p>
+                <div class="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                  <template x-for="tag in rec._editGroup?.tags" :key="tag">
+                    <button @click="rec._editTag2=tag" :class="rec._editTag2===tag?'bg-purple-600 text-white':'border-gray-200 text-gray-600'" class="text-[10px] px-2 py-0.5 rounded border" x-text="tag"></button>
+                  </template>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button @click="rec._editing=false" class="flex-1 border border-gray-200 text-gray-500 text-xs py-2 rounded-lg">取消</button>
+                <button @click="saveEditRecord(rec)" class="flex-1 bg-purple-600 text-white text-xs py-2 rounded-lg">保存</button>
+              </div>
+            </div>
+          </div>
+        </template>
+        <div x-show="historyRecords.length===0" class="text-center py-6">
+          <p class="text-xs text-gray-400">暂无历史记录</p>
+        </div>
       </div>
     </div>
   </div>
@@ -659,7 +1019,7 @@
           <button @click="reminderEnabled=!reminderEnabled"
                   :class="reminderEnabled ? 'bg-purple-600' : 'bg-gray-300'"
                   class="relative w-11 h-6 rounded-full transition">
-            <span :class="reminderEnabled ? 'translate-x-5' : 'translate-x-0.5'" class="absolute top-0.5 w-5 h-5 bg-white rounded-full transition-all shadow"></span>
+            <span :class="reminderEnabled ? 'translate-x-5' : 'translate-x-0'" class="absolute top-0.5 w-5 h-5 bg-white rounded-full transition-all shadow"></span>
           </button>
         </div>
         <div class="flex items-center gap-2">
@@ -672,55 +1032,99 @@
       </div>
 
       <div class="bg-white rounded-2xl shadow-lg p-4">
-        <h2 class="text-sm font-semibold text-gray-700 mb-3">🏷️ 标签管理</h2>
-        <p class="text-xs text-gray-400 mb-4">一级标签支持新增/删除，二级标签支持新增/删除（系统预设也可删）</p>
+        <button @click="if(!showTagManager) initTagDraft(); showTagManager=!showTagManager" class="flex items-center justify-between w-full">
+          <h2 class="text-sm font-semibold text-gray-700">🏷️ 标签管理</h2>
+          <span class="text-xs text-gray-400" x-text="showTagManager ? '▲ 收起' : '▼ 展开'"></span>
+        </button>
 
-        <!-- 一级标签 + 映射的二级标签 -->
-        <div class="space-y-3 mb-4">
-          <template x-for="(group, gi) in tagGroups" :key="group.name">
-            <div class="rounded-lg overflow-hidden border" :style="'border-color:'+group.color+'30'">
-              <!-- 一级标签条 -->
-              <div class="flex items-center gap-2 px-3 py-2.5" :style="'background:'+group.color+'15'">
-                <span class="w-3 h-3 rounded-full flex-shrink-0" :style="'background:'+group.color"></span>
-                <span class="text-sm font-medium text-gray-700 flex-1" x-text="group.name"></span>
-                <span class="text-xs text-gray-400" x-text="group.tags.length + '个'"></span>
-                <button @click="removeTagGroup(gi)" class="text-xs text-red-400 w-6 h-6 flex items-center justify-center rounded hover:bg-red-50">✕</button>
+        <div x-show="showTagManager" x-cloak class="mt-3">
+          <!-- 一级标签 + 映射的二级标签（草稿态） -->
+          <div class="space-y-3 mb-4">
+            <template x-for="(group, gi) in tagGroupsDraft" :key="group.name">
+              <div class="rounded-lg overflow-hidden border" :style="'border-color:'+group.color+'30'">
+                <!-- 一级标签条 -->
+                <div class="flex items-center gap-2 px-3 py-2.5" :style="'background:'+group.color+'15'">
+                  <span class="w-3 h-3 rounded-full flex-shrink-0" :style="'background:'+group.color"></span>
+                  <span class="text-sm font-medium text-gray-700 flex-1" x-text="group.name"></span>
+                  <span class="text-xs text-gray-400" x-text="group.tags.length + '个'"></span>
+                </div>
+                <!-- 二级标签 -->
+                <div class="px-3 py-2 flex flex-wrap gap-1 bg-white">
+                  <template x-for="(tag, ti) in group.tags" :key="tag">
+                    <span class="inline-flex items-center gap-1 text-xs text-gray-500 px-2 py-1 rounded border" :style="'border-color:'+group.color+'30'">
+                      <span x-text="tag"></span>
+                      <button @click="removeTag2Draft(gi, ti)" class="text-gray-300 hover:text-red-400">✕</button>
+                    </span>
+                  </template>
+                  <button @click="startAddTag2Draft(gi)" class="text-xs text-purple-500 px-2 py-1 rounded border border-dashed border-purple-200 hover:bg-purple-50">+</button>
+                </div>
+                <!-- 新增二级标签输入框 -->
+                <div x-show="addingTag2Index===gi" x-cloak class="px-3 pb-2 flex items-center gap-2">
+                  <input type="text" x-model="newTag2Name" @keydown.enter="confirmAddTag2Draft()" placeholder="输入二级标签名" class="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1 text-gray-700">
+                  <button @click="confirmAddTag2Draft()" class="text-xs bg-purple-600 text-white px-2 py-1 rounded-lg">添加</button>
+                  <button @click="addingTag2Index=-1; newTag2Name=''" class="text-xs text-gray-400 px-1">取消</button>
+                </div>
               </div>
-              <!-- 二级标签 -->
-              <div class="px-3 py-2 flex flex-wrap gap-1 bg-white">
-                <template x-for="(tag, ti) in group.tags" :key="tag">
-                  <span class="inline-flex items-center gap-1 text-xs text-gray-500 px-2 py-1 rounded border" :style="'border-color:'+group.color+'30'">
-                    <span x-text="tag"></span>
-                    <button @click="removeTag2(gi, ti)" class="text-gray-300 hover:text-red-400">✕</button>
-                  </span>
-                </template>
-                <button @click="startAddTag2(gi)" class="text-xs text-purple-500 px-2 py-1 rounded border border-dashed border-purple-200 hover:bg-purple-50">+</button>
-              </div>
-              <!-- 新增二级标签输入框 -->
-              <div x-show="addingTag2Index===gi" x-cloak class="px-3 pb-2 flex items-center gap-2">
-                <input type="text" x-model="newTag2Name" @keydown.enter="confirmAddTag2()" placeholder="输入二级标签名" class="flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1 text-gray-700">
-                <button @click="confirmAddTag2()" class="text-xs bg-purple-600 text-white px-2 py-1 rounded-lg">确认</button>
-                <button @click="addingTag2Index=-1; newTag2Name=''" class="text-xs text-gray-400 px-1">取消</button>
-              </div>
-            </div>
-          </template>
-        </div>
-
-        <!-- 新增一级标签 -->
-        <div x-show="!showAddTagGroup" class="mb-2">
-          <button @click="showAddTagGroup=true" class="w-full border border-dashed border-gray-300 text-gray-400 text-xs py-2 rounded-lg active:scale-95 transition">+ 新增一级标签</button>
-        </div>
-        <div x-show="showAddTagGroup" x-cloak class="mb-2 p-3 bg-gray-50 rounded-lg">
-          <input type="text" x-model="newTagGroupName" placeholder="标签名称（如：学习时间）" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 mb-2">
-          <div class="flex items-center gap-2 mb-2">
-            <span class="text-xs text-gray-400">颜色</span>
-            <template x-for="c in ['#F59E0B','#3B82F6','#8B5CF6','#EC4899','#10B981','#14B8A6','#6366F1','#EF4444','#F97316','#06B6D4']" :key="c">
-              <button @click="newTagGroupColor=c" :class="newTagGroupColor===c ? 'ring-2 ring-gray-400' : ''" class="w-6 h-6 rounded-full border-2 border-white shadow-sm" :style="'background:'+c"></button>
             </template>
           </div>
+
+          <!-- 确认保存 / 取消 -->
           <div class="flex gap-2">
-            <button @click="showAddTagGroup=false; newTagGroupName=''" class="flex-1 border border-gray-200 text-gray-500 text-xs py-1.5 rounded-lg">取消</button>
-            <button @click="addTagGroup()" :disabled="!newTagGroupName.trim()" class="flex-1 bg-purple-600 text-white text-xs py-1.5 rounded-lg disabled:opacity-40">确认新增</button>
+            <button @click="cancelTagDraft()" class="flex-1 border border-gray-200 text-gray-500 text-sm py-2.5 rounded-xl active:scale-95">取消</button>
+            <button @click="saveTagDraft()" class="flex-1 bg-purple-600 text-white text-sm py-2.5 rounded-xl active:scale-95">✓ 确认保存</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 一键记录任务时长 -->
+      <div class="bg-white rounded-2xl shadow-lg p-4">
+        <button @click="showQuickRecord=!showQuickRecord" class="flex items-center justify-between w-full">
+          <h2 class="text-sm font-semibold text-gray-700">⏱ 一键记录任务时长</h2>
+          <span class="text-xs text-gray-400" x-text="showQuickRecord ? '▲ 收起' : '▼ 展开'"></span>
+        </button>
+
+        <div x-show="showQuickRecord" x-cloak class="mt-3">
+          <p class="text-xs text-gray-400 mb-3">选择点击"一键记录"时默认记录的时长</p>
+          <div class="flex flex-wrap gap-2">
+            <template x-for="m in [15,30,60,90,120]" :key="m">
+              <button @click="quickRecordMins=m; saveQuickRecordMins()"
+                      :class="quickRecordMins===m ? 'bg-purple-600 text-white border-purple-600' : 'border-gray-200 text-gray-500'"
+                      class="text-sm px-4 py-2 rounded-lg border transition active:scale-90"
+                      x-text="m + 'min'"></button>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- 时间预期管理 -->
+      <div class="bg-white rounded-2xl shadow-lg p-4">
+        <button @click="showExpectedManager=!showExpectedManager" class="flex items-center justify-between w-full">
+          <h2 class="text-sm font-semibold text-gray-700">🎯 时间预期管理</h2>
+          <span class="text-xs text-gray-400" x-text="showExpectedManager ? '▲ 收起' : '▼ 展开'"></span>
+        </button>
+
+        <div x-show="showExpectedManager" x-cloak class="mt-3">
+          <p class="text-xs text-gray-400 mb-3">拖动滑块设置各标签的预期时间比例</p>
+          <div class="space-y-3">
+            <template x-for="(group, gi) in expectedRatios" :key="group.name">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full" :style="'background:'+group.color"></span>
+                    <span class="text-xs text-gray-600" x-text="group.name"></span>
+                  </div>
+                  <span class="text-xs font-bold text-gray-700" x-text="Math.round(group.ratio) + '%'"></span>
+                </div>
+                <input type="range" min="0" max="100" step="1" :value="group.ratio"
+                       @input="adjustExpectedRatio(gi, $event.target.value)"
+                       class="w-full h-2 rounded-lg appearance-none cursor-pointer"
+                       :style="'background:linear-gradient(to right,'+group.color+' '+Math.round(group.ratio)+'%, #e5e7eb '+Math.round(group.ratio)+'%)'">
+              </div>
+            </template>
+          </div>
+          <div class="mt-3 flex items-center justify-between">
+            <span class="text-xs text-gray-400" x-text="'总和：' + Math.round(expectedTotal) + '%'"></span>
+            <button @click="saveExpectedRatios()" class="text-xs bg-purple-600 text-white px-3 py-1.5 rounded-lg active:scale-90">保存预期</button>
           </div>
         </div>
       </div>
@@ -736,7 +1140,7 @@
       </div>
 
       <div class="text-center text-xs text-gray-400 pt-4">
-        <p>时间织女 · 我的时间审计师</p>
+        <p>Her hour · 打造我的时间花园</p>
         <p class="mt-1">Demo V1 · 织女小分队</p>
       </div>
     </div>
@@ -746,19 +1150,19 @@
   <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex justify-around items-center z-50" style="height:60px; max-width:480px; margin:0 auto;">
     <button @click="switchPage('home')" :class="currentPage==='home' ? 'text-purple-600' : 'text-gray-400'" class="flex flex-col items-center gap-0.5 active:scale-90 transition">
       <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v10m0 0l-4-4m4 4l4-4M3 17v2a2 2 0 002 2h14a2 2 0 002-2v-2"/></svg>
-      <span class="text-xs">记录</span>
-    </button>
-    <button @click="switchPage('chart')" :class="(currentPage==='chart' || currentPage==='report') ? 'text-purple-600' : 'text-gray-400'" class="flex flex-col items-center gap-0.5 active:scale-90 transition">
-      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V13m4 6V5m4 14v-7M5 19h14"/></svg>
-      <span class="text-xs">图谱</span>
+      <span class="text-xs">看见时间</span>
     </button>
     <button @click="switchPage('tasks')" :class="currentPage==='tasks' ? 'text-purple-600' : 'text-gray-400'" class="flex flex-col items-center gap-0.5 active:scale-90 transition">
       <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-      <span class="text-xs">任务</span>
+      <span class="text-xs">人生项目</span>
+    </button>
+    <button @click="switchPage('chart')" :class="(currentPage==='chart' || currentPage==='report') ? 'text-purple-600' : 'text-gray-400'" class="flex flex-col items-center gap-0.5 active:scale-90 transition">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V13m4 6V5m4 14v-7M5 19h14"/></svg>
+      <span class="text-xs">时间花园</span>
     </button>
     <button @click="switchPage('settings')" :class="currentPage==='settings' ? 'text-purple-600' : 'text-gray-400'" class="flex flex-col items-center gap-0.5 active:scale-90 transition">
       <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-      <span class="text-xs">设置</span>
+      <span class="text-xs">我的</span>
     </button>
   </nav>
 
@@ -883,7 +1287,6 @@ function timeweaver() {
   return {
     currentPage: 'home',
     inputText: '',
-    selectedEmotion: null,
     expandedTagIdx: null,
     chartView: 'day',
     reportPeriod: 'week',
@@ -891,6 +1294,7 @@ function timeweaver() {
     reportTag2: '',
     reportGenerated: false,
     reminderEnabled: false,
+    quickRecordMins: 30,
     dndStart: '22:00',
     dndEnd: '07:00',
     showReminder: false,
@@ -920,6 +1324,10 @@ function timeweaver() {
     showCompoundPicker: false,
     compoundTag2: '',
     compoundGroupB: null,
+    showRecordTagPicker: false,
+    showFocusTagPicker: false,
+    showFocusDetail: false,
+    focusTaskStats: { total: 0, details: {} },
     showBlankPredict: false,
     blankPredictRange: '',
     blankPredictResult: { tag2: '', tag1: '', colorClass: '', duration: 0, reason: '' },
@@ -948,6 +1356,7 @@ function timeweaver() {
       startTime: 0,
       tickTimer: null,
       taskId: null,  // 关联任务ID
+      minimized: false,
     },
 
     // 任务打卡
@@ -965,18 +1374,48 @@ function timeweaver() {
     showAddMins: false,
     addMinsTask: null,
     addMinsValue: 0,
-
-    emotions: [
-      { value: 'positive', label: '😊 积极' },
-      { value: 'neutral',  label: '😐 平静' },
-      { value: 'negative', label: '😔 消极' },
-    ],
+    addMinsDate: new Date().toISOString().slice(0,10),
+    // 完成任务弹窗
+    showCompleteTask: false,
+    completeTaskTarget: null,
+    completeTaskMins: 0,
+    // 修改任务弹窗
+    showEditTask: false,
+    editTaskId: null,
+    editTaskName: '',
+    editTaskEndDate: '',
+    editTaskPeriod: 'day',
+    // 任务视图
+    taskView: 'day',
+    selectedTaskDate: null,
+    calMonth: new Date().getMonth(),
+    calYear: new Date().getFullYear(),
+    // 新建任务扩展
+    newTaskPeriod: 'day',
+    newTaskDuration: 0,
+    newTaskDate: new Date().toISOString().slice(0,10),
+    newTaskTime: '09:00',
+    newTaskEndDate: '',
+    newTaskEndTime: '10:00',
+    showCompoundTaskTag: false,
+    // 补记
+    showBackfill: false,
+    backfillText: '',
+    backfillPreview: null,
+    backfillDate: new Date().toISOString().slice(0,10),
+    backfillDuration: 30,
+    backfillVoice: false,
+    // 历史记录
+    showHistory: false,
+    historyRecords: [],
+    // 最近记录（按时间倒序取最近 3 条，不限日期，补记后即时刷新）
+    recentRecords: [],
 
     tagGroups: [
       { name: '生存时间', color: '#F59E0B', dotClass: 'bg-survive',
-        tags: ['睡眠','通勤','做饭','打扫卫生','洗衣晾晒','用餐','采购日用品','个人护理','接送家人','缴费办事'] },
+        tags: ['睡眠','交通出行','做饭','家务','用餐','采购日用品','个人护理','接送家人','缴费办事'] },
       { name: '赚钱时间', color: '#3B82F6', dotClass: 'bg-earn',
-        tags: ['工作打卡','开会','写方案/文档','客户沟通','业务学习','副业经营','访谈/调研','创作产出','财务管理','通勤听播客'] },
+        tags: ['日常办公','开会','写方案/文档','客户沟通','业务学习','副业经营','访谈/调研','创作产出','财务管理'] },
       { name: '心流时间', color: '#8B5CF6', dotClass: 'bg-flow',
         tags: ['阅读','学习课程','冥想/正念','写日记/复盘','深度思考','陪娃互动','写作创作','练习技能','独处放空','陪伴家人'] },
       { name: '好看时间', color: '#EC4899', dotClass: 'bg-beauty',
@@ -993,6 +1432,19 @@ function timeweaver() {
     newTagGroupColor: '#6366F1',
     addingTag2Index: -1,
     newTag2Name: '',
+    showTagManager: false,
+    showExpectedManager: false,
+    showQuickRecord: false,
+    tagGroupsDraft: [],
+    // 时间预期管理
+    expectedRatios: [
+      { name: '生存时间', color: '#F59E0B', ratio: 40 },
+      { name: '赚钱时间', color: '#3B82F6', ratio: 25 },
+      { name: '心流时间', color: '#8B5CF6', ratio: 10 },
+      { name: '好看时间', color: '#EC4899', ratio: 5 },
+      { name: '好玩时间', color: '#10B981', ratio: 10 },
+      { name: '折叠时间', color: '#14B8A6', ratio: 10 },
+    ],
 
     periodOptions: [
       { value: 'day', label: '日' },
@@ -1054,7 +1506,7 @@ function timeweaver() {
       this.todayRecords.forEach(r => {
         if (r.tag1 === '生存时间') needed += r.duration;
         if (r.tag1 === '赚钱时间') needed += r.duration;
-        if (['做饭','打扫卫生','洗衣晾晒','陪娃互动','接送家人','陪伴家人','采购日用品','缴费办事'].includes(r.tag2)) needed += r.duration;
+        if (['做饭','家务','陪娃互动','接送家人','陪伴家人','采购日用品','缴费办事'].includes(r.tag2)) needed += r.duration;
       });
       // 复合行为的折叠部分不重复扣减（已在主行为中计过）
       const foldDeduct = this.todayRecords
@@ -1083,6 +1535,135 @@ function timeweaver() {
       return 'text-red-500';
     },
 
+    get expectedTotal() {
+      return this.expectedRatios.reduce((a,g) => a + g.ratio, 0);
+    },
+
+    get taskViewLabel() {
+      const labels = { day: '当日任务', week: '本周任务', month: '月度任务', year: '年度任务', schedule: '全部日程' };
+      return labels[this.taskView] || '';
+    },
+
+    get filteredTasks() {
+      const taskDate = (t) => t.endDate || t.date;
+      const sortByStatus = (arr) => [...arr].sort((a,b) => {
+        if (a.status === 'completed' && b.status !== 'completed') return 1;
+        if (a.status !== 'completed' && b.status === 'completed') return -1;
+        if (a.status === 'completed' && b.status === 'completed') {
+          const da = a.completedAt || a.endDate || a.date;
+          const db = b.completedAt || b.endDate || b.date;
+          return db.localeCompare(da);
+        }
+        return 0;
+      });
+      const today = this.getDateStr(0);
+      // 本周范围：周一~周日
+      const now = new Date();
+      const dayOfWeek = now.getDay() === 0 ? 6 : now.getDay() - 1;
+      const monday = new Date(now); monday.setDate(monday.getDate() - dayOfWeek);
+      const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6);
+      const weekStart = monday.toISOString().slice(0,10);
+      const weekEnd = sunday.toISOString().slice(0,10);
+      const inWeek = (d) => d >= weekStart && d <= weekEnd;
+      // 本月范围
+      const monthStr = this.calYear + '-' + String(this.calMonth+1).padStart(2,'0');
+      const inMonth = (d) => d && d.startsWith(monthStr);
+      const inYear = (d) => d && d.startsWith(String(this.calYear));
+
+      if (this.taskView === 'schedule') return sortByStatus(this.tasks);
+      if (this.taskView === 'day') {
+        const targetDate = this.selectedTaskDate || today;
+        return sortByStatus(this.tasks.filter(t => taskDate(t) === targetDate));
+      }
+      if (this.taskView === 'week') {
+        return sortByStatus(this.tasks.filter(t => {
+          const d = taskDate(t);
+          return inWeek(d) && d !== today;
+        }));
+      }
+      if (this.taskView === 'month') {
+        return sortByStatus(this.tasks.filter(t => {
+          const d = taskDate(t);
+          return inMonth(d) && !inWeek(d) && d !== today;
+        }));
+      }
+      if (this.taskView === 'year') {
+        return sortByStatus(this.tasks.filter(t => {
+          const d = taskDate(t);
+          return inYear(d) && !inMonth(d) && !inWeek(d) && d !== today;
+        }));
+      }
+      return sortByStatus(this.tasks);
+    },
+
+    get weekDays() {
+      const labels = ['一','二','三','四','五','六','日'];
+      const today = new Date();
+      const dayOfWeek = today.getDay() === 0 ? 6 : today.getDay() - 1; // 周一=0
+      const result = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - dayOfWeek + i);
+        const dateStr = d.toISOString().slice(0,10);
+        const count = this.tasks.filter(t => (t.endDate || t.date) === dateStr).length;
+        result.push({
+          label: labels[i],
+          date: String(d.getDate()),
+          isToday: i === dayOfWeek,
+          count: count,
+          fullDate: dateStr,
+        });
+      }
+      return result;
+    },
+
+    get monthGrid() {
+      const y = this.calYear, m = this.calMonth;
+      const firstDay = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m+1, 0).getDate();
+      const today = new Date();
+      const todayStr = today.toISOString().slice(0,10);
+      const grid = [];
+      // 前面填充上月
+      for (let i = 0; i < firstDay; i++) {
+        const d = new Date(y, m, -firstDay + i + 1);
+        grid.push({ day: d.getDate(), inMonth: false, isToday: false, count: 0 });
+      }
+      // 本月
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+        const isToday = dateStr === todayStr;
+        const count = this.tasks.filter(t => (t.endDate || t.date) === dateStr).length;
+        grid.push({ day: d, inMonth: true, isToday, count, fullDate: dateStr });
+      }
+      // 后面填充
+      while (grid.length % 7 !== 0) {
+        grid.push({ day: grid.length - firstDay - daysInMonth + 1, inMonth: false, isToday: false, count: 0 });
+      }
+      return grid;
+    },
+
+    get calMonthLabel() {
+      return this.calYear + '年' + (this.calMonth+1) + '月';
+    },
+
+    get calYearLabel() {
+      return this.calYear + '年';
+    },
+
+    refreshHistory() {
+      // 历史记录：按 date + time 倒序（同日期按时间倒序）
+      const dateSorted = [...this.records].sort((a, b) => {
+        const da = a.date + ' ' + (a.time || '');
+        const db = b.date + ' ' + (b.time || '');
+        return db.localeCompare(da);
+      });
+      this.historyRecords = dateSorted.map(r => ({ ...r }));
+      // 最近记录：按录入顺序（id 即时间戳）倒序取最近 3 条，补记总是最新录入排最前
+      const idSorted = [...this.records].sort((a, b) => b.id - a.id);
+      this.recentRecords = idSorted.slice(0, 3).map(r => ({ ...r }));
+    },
+
     get aiAlerts() {
       const recs = this.todayRecords;
       const alerts = [];
@@ -1102,6 +1683,8 @@ function timeweaver() {
     init() {
       this.loadFromStorage();
       this.loadTasks();
+      this.loadExpectedRatios();
+      this.loadQuickRecordMins();
       // 如果没有数据，或今天没有记录，都重新加载示例数据
       const today = this.getDateStr(0);
       const hasToday = this.records.some(r => r.date === today);
@@ -1110,6 +1693,7 @@ function timeweaver() {
       }
       this.buildQuickTags();
       this.refreshToday();
+      this.refreshHistory();
       this.startReminderLoop();
       this.$watch('inputText', () => this.updateAiPreview());
       this.$watch('currentPage', (page) => {
@@ -1133,89 +1717,114 @@ function timeweaver() {
     updateAiPreview() {
       const text = this.inputText.trim();
       if (!text) { this.aiPreview = null; return; }
-
-      const rules = [
-        { kw: ['陪娃','陪孩子','亲子','辅导作业','送孩子','育儿'], tag2: '陪娃互动', group: 2 },
-        { kw: ['做饭','煮饭','烹饪','备菜','厨房'], tag2: '做饭', group: 0 },
-        { kw: ['打扫','拖地','擦','收纳','整理房间','扫除'], tag2: '打扫卫生', group: 0 },
-        { kw: ['洗衣','晾晒','叠衣','收衣'], tag2: '洗衣晾晒', group: 0 },
-        { kw: ['通勤','地铁','公交','开车上班','路上'], tag2: '通勤', group: 0 },
-        { kw: ['开会','会议','汇报'], tag2: '开会', group: 1 },
-        { kw: ['写方案','写文档','写报告','撰写'], tag2: '写方案/文档', group: 1 },
-        { kw: ['工作','上班','办公','处理邮件','行政'], tag2: '工作打卡', group: 1 },
-        { kw: ['客户','拜访','沟通客户'], tag2: '客户沟通', group: 1 },
-        { kw: ['刷短视频','抖音','刷手机','小红书'], tag2: '刷短视频', group: 4 },
-        { kw: ['追剧','看剧','看电影','综艺'], tag2: '追剧看电影', group: 4 },
-        { kw: ['阅读','看书','看文章','读书'], tag2: '阅读', group: 2 },
-        { kw: ['护肤','面膜','水乳'], tag2: '护肤', group: 3 },
-        { kw: ['健身','运动','跑步','瑜伽'], tag2: '健身运动', group: 3 },
-        { kw: ['化妆','妆容','上妆'], tag2: '化妆', group: 3 },
-        { kw: ['睡觉','午休','午睡','入睡'], tag2: '睡眠', group: 0 },
-        { kw: ['吃饭','早餐','午餐','晚餐','用餐'], tag2: '用餐', group: 0 },
-        { kw: ['冥想','正念','静坐'], tag2: '冥想/正念', group: 2 },
-        { kw: ['学习','上课','网课','课程'], tag2: '学习课程', group: 2 },
-        { kw: ['社交','聊天','闺蜜','微信聊天'], tag2: '社交聊天', group: 4 },
-        { kw: ['散步','走路','慢走','遛弯'], tag2: '散步慢走', group: 3 },
-        { kw: ['逛街','购物','买衣服'], tag2: '逛街购物', group: 4 },
-      ];
-
-      let matched = null;
-      for (const rule of rules) {
-        if (rule.kw.some(k => text.includes(k))) { matched = rule; break; }
-      }
-      if (!matched) { this.aiPreview = null; return; }
-
-      const g = this.tagGroups[matched.group];
-
-      // 时间复用检测
-      if ((text.includes('通勤') || text.includes('地铁') || text.includes('路上') || text.includes('开车')) &&
-          (text.includes('播客') || text.includes('听书') || text.includes('听课') || text.includes('听'))) {
-        this.aiPreview = {
-          tag2: '通勤', tag1: '生存时间', colorClass: 'bg-survive',
-          tag2b: '通勤听播客', tag1b: '赚钱时间', colorClassB: 'bg-earn',
-          duration: 30,
-        };
-        return;
-      }
-
+      const result = this.matchTag(text);
+      // 自动识别时长
+      const mins = this.parseDuration(text);
       this.aiPreview = {
-        tag2: matched.tag2, tag1: g.name, colorClass: g.dotClass,
-        tag2b: null, tag1b: null, colorClassB: null, duration: 30,
+        tag2: result.tag2, tag1: result.tag1, colorClass: result.colorClass,
+        tag2b: result.tag2b || null, tag1b: result.tag1b || null, colorClassB: result.colorClassB || null,
+        duration: mins,
       };
     },
 
-    toggleEmotion(val) {
-      this.selectedEmotion = this.selectedEmotion === val ? null : val;
+    // 从文字中识别时长（分钟）
+    parseDuration(text) {
+      const t = text.toLowerCase();
+      let total = 0;
+
+      // 匹配 "X小时Y分钟" / "X小时Y分"
+      const hmMatch = t.match(/(\d+)\s*小时\s*(\d+)\s*(分钟|分)?/);
+      if (hmMatch) return parseInt(hmMatch[1]) * 60 + parseInt(hmMatch[2]);
+
+      // 匹配 "X小时" / "X个小时"
+      const hMatch = t.match(/(\d+)\s*(?:个)?小时/);
+      if (hMatch) return parseInt(hMatch[1]) * 60;
+
+      // 匹配 "半小时"
+      if (t.includes('半小时')) return 30;
+
+      // 匹配 "X分钟" / "X分"
+      const mMatch = t.match(/(\d+)\s*(分钟|min)/);
+      if (mMatch) return parseInt(mMatch[1]);
+
+      // 匹配 "一个半小时"
+      if (t.includes('一个半小时')) return 90;
+      if (t.includes('一个多小时')) return 90;
+
+      return 0;
     },
 
     // ===== 专注计时 =====
     matchTag(text) {
+      const t = text.toLowerCase();
+      // 三级规则：精确匹配 → 模糊匹配 → 默认兜底
       const rules = [
-        { kw: ['陪娃','陪孩子','亲子','辅导作业','送孩子','育儿'], tag2: '陪娃互动', group: 2 },
-        { kw: ['做饭','煮饭','烹饪','备菜','厨房'], tag2: '做饭', group: 0 },
-        { kw: ['打扫','拖地','擦','收纳','整理房间','扫除'], tag2: '打扫卫生', group: 0 },
-        { kw: ['通勤','地铁','公交','开车上班','路上'], tag2: '通勤', group: 0 },
-        { kw: ['开会','会议','汇报'], tag2: '开会', group: 1 },
-        { kw: ['写方案','写文档','写报告','撰写','写方案'], tag2: '写方案/文档', group: 1 },
-        { kw: ['工作','上班','办公','处理邮件','行政'], tag2: '工作打卡', group: 1 },
-        { kw: ['刷短视频','抖音','刷手机','小红书'], tag2: '刷短视频', group: 4 },
-        { kw: ['追剧','看剧','看电影','综艺'], tag2: '追剧看电影', group: 4 },
-        { kw: ['阅读','看书','看文章','读书'], tag2: '阅读', group: 2 },
-        { kw: ['护肤','面膜','水乳'], tag2: '护肤', group: 3 },
-        { kw: ['健身','运动','跑步','瑜伽'], tag2: '健身运动', group: 3 },
-        { kw: ['睡觉','午休','午睡','入睡'], tag2: '睡眠', group: 0 },
-        { kw: ['冥想','正念','静坐'], tag2: '冥想/正念', group: 2 },
-        { kw: ['学习','上课','网课','课程'], tag2: '学习课程', group: 2 },
-        { kw: ['写作','创作','写博客','公众号'], tag2: '写作创作', group: 2 },
-        { kw: ['写日记','复盘','记录'], tag2: '写日记/复盘', group: 2 },
-        { kw: ['练习','乐器','书法','语言'], tag2: '练习技能', group: 2 },
+        { kw: ['陪娃','陪孩子','亲子','辅导作业','送孩子','育儿','带娃'], tag2: '陪娃互动', group: 2 },
+        { kw: ['做饭','煮饭','烹饪','备菜','厨房','炒菜','蒸','煲汤'], tag2: '做饭', group: 0 },
+        { kw: ['打扫','拖地','擦','收纳','整理房间','扫除','洗衣','晾晒','叠衣','收衣','擦窗','洗厕所','吸尘'], tag2: '家务', group: 0 },
+        { kw: ['通勤','地铁','公交','开车上班','高铁','坐车','出行','骑车上班','打车','叫车','网约车','拼车'], tag2: '交通出行', group: 0 },
+        { kw: ['开会','会议','汇报','周会','例会','站会','评审','复盘会'], tag2: '开会', group: 1 },
+        { kw: ['写方案','写文档','写报告','撰写','写PPT','做PPT','写周报','写日报','写纪要','写总结'], tag2: '写方案/文档', group: 1 },
+        { kw: ['工作','上班','办公','处理邮件','行政','打卡','开工','加班','值班','出差','通宵'], tag2: '日常办公', group: 1 },
+        { kw: ['客户','拜访','沟通客户','甲方','乙方','见客户','谈合作','商务'], tag2: '客户沟通', group: 1 },
+        { kw: ['刷短视频','抖音','刷手机','小红书','刷微博','刷朋友圈','看视频','b站','快手','刷B站'], tag2: '刷短视频', group: 4 },
+        { kw: ['追剧','看剧','看电影','综艺','刷剧','看电视剧','美剧','韩剧','日剧','纪录片','动漫','看番'], tag2: '追剧看电影', group: 4 },
+        { kw: ['阅读','看书','看文章','读书','看杂志','看小说','睡前阅读','晨读','读论文'], tag2: '阅读', group: 2 },
+        { kw: ['护肤','面膜','水乳','精华','防晒','洗脸','卸妆','涂脸','擦脸','美容'], tag2: '护肤', group: 3 },
+        { kw: ['健身','运动','跑步','瑜伽','器械','深蹲','举铁','跳绳','游泳','骑行','打球','篮球','羽毛球','乒乓球','网球'], tag2: '健身运动', group: 3 },
+        { kw: ['化妆','妆容','上妆','粉底','口红','画眉','眼影','定妆','补妆','美妆'], tag2: '化妆', group: 3 },
+        { kw: ['睡觉','午休','午睡','入睡','补觉','打盹','小睡','闭眼','休息','眯一会'], tag2: '睡眠', group: 0 },
+        { kw: ['吃饭','早餐','午餐','晚餐','用餐','外卖','点餐','烧烤','火锅','聚餐','吃面','吃粉','喝粥'], tag2: '用餐', group: 0 },
+        { kw: ['冥想','正念','静坐','呼吸','打坐','禅修','放松练习'], tag2: '冥想/正念', group: 2 },
+        { kw: ['学习','上课','网课','课程','培训','考证','刷题','听课','自学','学英语','学编程','学技能'], tag2: '学习课程', group: 2 },
+        { kw: ['社交','聊天','闺蜜','微信聊天','打电话','视频通话','聚会','同学聚会','朋友聚餐','串门','探亲'], tag2: '社交聊天', group: 4 },
+        { kw: ['散步','走路','慢走','遛弯','遛狗','遛猫','逛公园','夜跑','慢跑','快走'], tag2: '散步慢走', group: 3 },
+        { kw: ['逛街','购物','买衣服','买鞋','买包','逛商场','淘宝','网购','下单','买菜','逛超市','去超市'], tag2: '逛街购物', group: 4 },
+        { kw: ['写作','创作','写博客','公众号','写稿','码字','写小说','写诗','投稿','文案','编辑'], tag2: '写作创作', group: 2 },
+        { kw: ['写日记','复盘','记录','总结','反思','日记','回顾','梳理','盘点'], tag2: '写日记/复盘', group: 2 },
+        { kw: ['练习','乐器','书法','语言','练琴','练字','练声','弹琴','画画','绘画','素描','水彩','练吉他','练钢琴'], tag2: '练习技能', group: 2 },
+        { kw: ['副业','兼职','接单','私活','外包','创业','开店','摆摊','直播','带货','做视频','剪辑'], tag2: '副业经营', group: 1 },
+        { kw: ['理财','记账','投资','股票','基金','保险','还贷','还款','缴费','办证','跑腿','排队','银行','邮局','物业'], tag2: '财务管理', group: 1 },
+        { kw: ['洗澡','洗头','吹头','刷牙','洗脸','漱口','刮胡子','剃须','泡澡','泡脚','足浴'], tag2: '个人护理', group: 0 },
+        { kw: ['接送','接孩子','送孩子','接娃','送娃','接家人','送家人','接放学','送上学'], tag2: '接送家人', group: 0 },
+        { kw: ['陪伴','陪父母','陪老人','陪家人','陪老公','陪老婆','陪男朋友','陪女朋友','家庭聚餐','家庭日','陪玩'], tag2: '陪伴家人', group: 2 },
+        { kw: ['独处','放空','发呆','休息','躺平','摸鱼','划水','思考人生','放松','摆烂','闲着','无聊'], tag2: '独处放空', group: 2 },
+        { kw: ['深度思考','头脑风暴','思考','构思','策划','创意','灵感','设计','brainstorm','规划','布局'], tag2: '深度思考', group: 2 },
+        { kw: ['采访','访谈','调研','问卷','用户研究','访谈录','采访记录'], tag2: '访谈/调研', group: 1 },
+        { kw: ['音乐','听歌','听音乐','听播客','听书','听广播','播客','podcast','电台','音频'], tag2: '社交聊天', group: 4 },
+        { kw: ['游戏','打游戏','玩游戏','手游','端游','王者','吃鸡','原神','lol','switch','ps5','xbox'], tag2: '社交聊天', group: 4 },
+        { kw: ['咖啡','喝茶','下午茶','奶茶','喝咖啡','小酌','喝酒','酒吧','茶歇','品茶','茶道'], tag2: '社交聊天', group: 4 },
+        { kw: ['午休','午睡','打盹','小睡','闭眼','休息','眯一会','补觉','睡午觉'], tag2: '睡眠', group: 0 },
+        { kw: ['采购','日用品','买日用品','买生活用品','买米','买油','买盐','买调料','买纸巾','屯货','备货','囤货'], tag2: '采购日用品', group: 0 },
+        { kw: ['缴费','交费','水电','燃气','网费','电话费','物业费','交水电','交物业','交网费','缴费办事'], tag2: '缴费办事', group: 0 },
       ];
+
       for (const rule of rules) {
-        if (rule.kw.some(k => text.includes(k))) {
+        if (rule.kw.some(k => t.includes(k))) {
           const g = this.tagGroups[rule.group];
+          // 时间复用检测：通勤+听=复合行为
+          if ((t.includes('通勤') || t.includes('地铁') || t.includes('路上') || t.includes('开车') || t.includes('交通') || t.includes('坐车') || t.includes('打车')) &&
+              (t.includes('播客') || t.includes('听书') || t.includes('听课') || t.includes('听音乐') || t.includes('听歌') || t.includes('音频'))) {
+            return { tag2: '交通出行', tag1: '生存时间', colorClass: 'bg-survive', tag2b: '学习课程', tag1b: '赚钱时间', colorClassB: 'bg-earn' };
+          }
+          // 带娃/家务+听=复合行为
+          if ((t.includes('家务') || t.includes('做饭') || t.includes('打扫') || t.includes('拖地') || t.includes('带娃') || t.includes('陪娃') || t.includes('洗衣服') || t.includes('晾晒') || t.includes('擦窗') || t.includes('洗衣')) &&
+              (t.includes('听') && (t.includes('播客') || t.includes('书') || t.includes('课') || t.includes('音乐') || t.includes('歌')))) {
+            return { tag2: rule.tag2, tag1: g.name, colorClass: g.dotClass, tag2b: '学习课程', tag1b: '赚钱时间', colorClassB: 'bg-earn' };
+          }
           return { tag2: rule.tag2, tag1: g.name, colorClass: g.dotClass };
         }
       }
+
+      // 模糊匹配兜底
+      if (/工作|写|开会|汇报|PPT|周报|文档|客户|甲方|商务|加班|值班|出差|方案|纪要/.test(t)) return { tag2: '日常办公', tag1: '赚钱时间', colorClass: 'bg-earn' };
+      if (/学|读|练|课程|书|课|考证|培训|考试|刷题|笔记|网课/.test(t)) return { tag2: '学习课程', tag1: '心流时间', colorClass: 'bg-flow' };
+      if (/玩|刷|看|游戏|休闲|逛街|娱乐|追剧|看剧|电影|综艺|抖音|视频|动漫|聚会|聊天/.test(t)) return { tag2: '刷短视频', tag1: '好玩时间', colorClass: 'bg-fun' };
+      if (/做饭|洗|打扫|拖地|买菜|家务|擦|晾|晒|收衣|叠衣|整理|扫除|吸尘|擦窗|洗碗|倒垃圾|扔垃圾|取快递|拿快递/.test(t)) return { tag2: '家务', tag1: '生存时间', colorClass: 'bg-survive' };
+      if (/睡|眠|休息|打盹|午休|补觉|眯|闭眼/.test(t)) return { tag2: '睡眠', tag1: '生存时间', colorClass: 'bg-survive' };
+      if (/护肤|化妆|面膜|美容|精华|防晒|美甲|美睫|纹眉|水光|医美/.test(t)) return { tag2: '护肤', tag1: '好看时间', colorClass: 'bg-beauty' };
+      if (/运动|健身|跑步|瑜伽|跳绳|游泳|骑行|打球|器械|拉伸|普拉提|深蹲|举铁/.test(t)) return { tag2: '健身运动', tag1: '好看时间', colorClass: 'bg-beauty' };
+      if (/通勤|地铁|公交|打车|开车|坐车|出行|高铁|火车|飞机|轮船|骑车|共享单车|走路|步行|腿着/.test(t)) return { tag2: '交通出行', tag1: '生存时间', colorClass: 'bg-survive' };
       // 默认归入心流时间
       return { tag2: '独处放空', tag1: '心流时间', colorClass: 'bg-flow' };
     },
@@ -1302,6 +1911,13 @@ function timeweaver() {
         return;
       }
 
+      // 校验当日总时长
+      if (!this.checkDurationLimit(this.getDateStr(0), focusMins)) {
+        this.resetFocusTimer();
+        this.showToast('当日时长总和已超过24小时，请检查后再保存');
+        return;
+      }
+
       // 写入记录
       const p = this.focusTimer.preview;
       const rec = {
@@ -1310,10 +1926,11 @@ function timeweaver() {
         tag2: p.tag2, tag1: p.tag1,
         tag2b: null, tag1b: null,
         duration: focusMins,
-        emotion: '😊 积极',
+        emotion: null,
         dotClass: p.colorClass,
         date: this.getDateStr(0),
         time: new Date().toTimeString().slice(0,5),
+        _editing: false, _editText: '', _editTag2: '', _editGroup: null,
       };
       this.records.push(rec);
       // 如果关联了任务，更新任务专注时长
@@ -1340,14 +1957,38 @@ function timeweaver() {
       this.focusTimer.mode = 'countup';
       this.focusTimer.targetMins = 25;
       this.focusTimer.taskId = null;
+      this.focusTimer.minimized = false;
     },
+
+    // 更新专注统计
+    updateFocusStats() {
+      const today = this.getDateStr(0);
+      const focusRecs = this.records.filter(r => r.date === today && r.action && r.action.includes('专注计时'));
+      const details = {};
+      focusRecs.forEach(r => {
+        const name = r.action.replace(/（专注计时.*）/, '');
+        if (!details[name]) details[name] = { count: 0, mins: 0 };
+        details[name].count++;
+        details[name].mins += r.duration || 0;
+      });
+      this.focusTaskStats = {
+        total: Object.keys(details).length,
+        details: details,
+      };
+    },
+
+    // 专注浮窗拖拽
+    focusDragStart(e) {
+      this._focusDrag = { y: (e.touches ? e.touches[0].clientY : e.clientY) };
+    },
+    focusDragMove(e) { /* 预留 */ },
+    focusDragEnd(e) { /* 预留 */ },
 
     // ===== 任务打卡 =====
     createTask() {
       if (!this.newTaskName.trim()) return;
       this.newTaskPreview = this.newTaskPreview || this.matchTag(this.newTaskName);
       if (!this.newTaskPreview.tag2) {
-        // 没选二级标签，用默认
         this.newTaskPreview.tag2 = '独处放空';
       }
       const p = this.newTaskPreview;
@@ -1355,21 +1996,177 @@ function timeweaver() {
         id: Date.now() + Math.random(),
         name: this.newTaskName.trim(),
         tag1: p.tag1, tag2: p.tag2,
+        tag2b: p.tag2b || null, tag1b: p.tag1b || null,
+        colorClassB: p.colorClassB || null,
         dotClass: p.colorClass,
         status: 'active',
-        totalMins: 0,
-        todayMins: 0,
+        totalMins: this.newTaskDuration || 0,
+        todayMins: this.newTaskDuration || 0,
+        period: this.newTaskPeriod,
         repeat: this.newTaskRepeat,
+        date: this.newTaskDate,
+        time: this.newTaskTime,
+        endDate: this.newTaskEndDate || this.getPeriodEndDate(this.newTaskPeriod),
+        endTime: this.newTaskEndTime,
         createdAt: this.getDateStr(0),
       };
+      // 自定义标签 + 截止时间为过去日期 → 自动标记为已完成（补录）
+      const today = this.getDateStr(0);
+      if (this.newTaskPeriod === 'custom' && this.newTaskEndDate && this.newTaskEndDate < today) {
+        task.status = 'completed';
+        task.completedAt = this.newTaskEndDate;
+      }
+      // 如果有预设时长，同时写入时间线（已移除预设时长，跳过）
       this.tasks.push(task);
       this.saveTasks();
+      this.saveToStorage();
+      this.refreshToday();
       this.showNewTask = false;
       this.newTaskName = '';
       this.newTaskPreview = null;
       this.newTaskRepeat = false;
       this.showTaskTagPicker = false;
-      this.showToast('✓ 任务已创建');
+      this.showCompoundTaskTag = false;
+      this.newTaskPeriod = 'day';
+      this.newTaskDuration = 0;
+      this.newTaskDate = this.getDateStr(0);
+      this.newTaskTime = '09:00';
+      this.newTaskEndDate = '';
+      this.newTaskEndTime = '10:00';
+      this.showToast(task.status === 'completed' ? '✓ 已补录完成' : '✓ 任务已创建');
+    },
+
+    setCompoundTask(group, tag) {
+      if (!this.newTaskPreview) return;
+      this.newTaskPreview.tag2b = tag;
+      this.newTaskPreview.tag1b = group.name;
+      this.newTaskPreview.colorClassB = group.dotClass;
+    },
+
+    taskPeriodLabel(task) {
+      const labels = { day: '日', week: '周', month: '月', year: '年' };
+      let label = labels[task.period] ? '·' + labels[task.period] + '任务' : '';
+      const endDate = task.endDate || task.date;
+      if (endDate && endDate !== task.date) {
+        label += ' · 截止：' + endDate;
+      } else if (task.date) {
+        label += ' · ' + task.date;
+      }
+      return label;
+    },
+
+    selectTaskDate(date) {
+      this.selectedTaskDate = date;
+      this.taskView = 'day';
+    },
+
+    // 日历导航
+    changeMonth(dir) {
+      this.calMonth += dir;
+      if (this.calMonth < 0) { this.calMonth = 11; this.calYear--; }
+      if (this.calMonth > 11) { this.calMonth = 0; this.calYear++; }
+    },
+
+    changeYear(dir) {
+      this.calYear += dir;
+    },
+
+    isCurrentMonth(m) {
+      const now = new Date();
+      return this.calYear === now.getFullYear() && (m-1) === now.getMonth();
+    },
+
+    yearMonthCount(m) {
+      const monthStr = this.calYear + '-' + String(m).padStart(2,'0');
+      return this.tasks.filter(t => (t.endDate || t.date) && (t.endDate || t.date).startsWith(monthStr)).length;
+    },
+
+    // ===== 补记 =====
+    confirmBackfill() {
+      if (!this.backfillText.trim()) return;
+      this.backfillPreview = this.backfillPreview || this.matchTag(this.backfillText);
+      if (!this.backfillPreview.tag2) this.backfillPreview.tag2 = '独处放空';
+      const p = this.backfillPreview;
+      if (this.backfillDate > this.getDateStr(0)) {
+        this.showToast('不能选择未来日期');
+        return;
+      }
+      const backfillMins = this.backfillDuration || 30;
+      if (!this.checkDurationLimit(this.backfillDate, backfillMins)) {
+        this.showToast('当日时长总和已超过24小时，请检查后再保存');
+        return;
+      }
+      const rec = {
+        id: Date.now() + Math.random(),
+        action: this.backfillText.trim(),
+        tag2: p.tag2, tag1: p.tag1,
+        tag2b: null, tag1b: null,
+        duration: backfillMins,
+        emotion: null,
+        dotClass: p.colorClass,
+        date: this.backfillDate,
+        time: '12:00',
+        _editing: false, _editText: '', _editTag2: '', _editGroup: null,
+      };
+      this.records.push(rec);
+      this.saveToStorage();
+      this.refreshToday();
+      this.refreshHistory();
+      // 强制重新创建对象，确保补记后列表立即刷新可见
+      this.recentRecords = this.recentRecords.map(r => ({ ...r }));
+      this.historyRecords = this.historyRecords.map(r => ({ ...r }));
+      this.showBackfill = false;
+      this.backfillText = '';
+      this.backfillPreview = null;
+      this.backfillDuration = 30;
+      this.showToast('✓ 补记成功');
+    },
+
+    // ===== 历史记录 =====
+    saveEditRecord(rec) {
+      // 先把编辑态值写回主对象（rec 来自 recentRecords/historyRecords，是副本，需同步到 this.records）
+      const target = this.records.find(r => r.id === rec.id);
+      if (target) {
+        // 校验当日总时长（排除自身）
+        if (rec._editDuration !== undefined && !this.checkDurationLimit(target.date, rec._editDuration || 0, rec.id)) {
+          this.showToast('当日时长总和已超过24小时，请检查后再保存');
+          return;
+        }
+        target.action = rec._editText || rec.action;
+        if (rec._editGroup) {
+          target.tag1 = rec._editGroup.name;
+          target.dotClass = rec._editGroup.dotClass;
+        }
+        if (rec._editTag2) target.tag2 = rec._editTag2;
+        if (rec._editDuration !== undefined) target.duration = rec._editDuration || 0;
+        target._editing = false;
+      }
+      this.saveToStorage();
+      this.refreshToday();
+      this.refreshHistory();
+      // 强制重新创建对象，确保 Alpine.js 触发响应式更新
+      this.recentRecords = this.recentRecords.map(r => ({ ...r }));
+      this.historyRecords = this.historyRecords.map(r => ({ ...r }));
+      this.showToast('✓ 修改已保存');
+    },
+
+    deleteRecord(rec) {
+      // 用轻量二次确认，避免 confirm() 在移动端 WebView 失效
+      if (!rec._confirmDelete) {
+        rec._confirmDelete = true;
+        this.showToast('再点一次删除以确认');
+        setTimeout(() => { if (rec._confirmDelete) rec._confirmDelete = false; }, 3000);
+        return;
+      }
+      rec._confirmDelete = false;
+      this.records = this.records.filter(r => r.id !== rec.id);
+      this.saveToStorage();
+      this.refreshToday();
+      this.refreshHistory();
+      // 强制重新创建对象，确保 Alpine.js 触发响应式更新
+      this.recentRecords = this.recentRecords.map(r => ({ ...r }));
+      this.historyRecords = this.historyRecords.map(r => ({ ...r }));
+      this.showToast('已删除');
     },
 
     startTaskFocus(task) {
@@ -1395,14 +2192,42 @@ function timeweaver() {
     },
 
     completeTask(task) {
-      if (!confirm('确认完成「' + task.name + '」？\n累计专注 ' + (task.totalMins/60>=1 ? (task.totalMins/60).toFixed(1)+'h' : task.totalMins+'min'))) return;
       task.status = 'completed';
+      task.completedAt = this.getDateStr(0);
+      task.completedTime = new Date().toTimeString().slice(0,5);
       this.saveTasks();
-      this.showToast('🎉 任务已完成');
+      this.showToast('已完成');
+    },
+
+    openEditTask(task) {
+      this.editTaskId = task.id;
+      this.editTaskName = task.name;
+      this.editTaskEndDate = task.endDate || task.date;
+      this.editTaskPeriod = task.period || 'day';
+      this.showEditTask = true;
+    },
+
+    confirmEditTask() {
+      const task = this.tasks.find(t => t.id === this.editTaskId);
+      if (!task) return;
+      task.name = this.editTaskName.trim();
+      task.endDate = this.editTaskEndDate;
+      task.period = this.editTaskPeriod;
+      this.saveTasks();
+      this.showEditTask = false;
+      this.editTaskId = null;
+      this.showToast('已更新');
     },
 
     deleteTask(task) {
-      if (!confirm('删除任务「' + task.name + '」？')) return;
+      // 用自定义确认，避免 confirm() 在移动端失效
+      if (!task._confirmDelete) {
+        task._confirmDelete = true;
+        this.showToast('再点一次删除以确认');
+        setTimeout(() => { if (task._confirmDelete) task._confirmDelete = false; }, 3000);
+        return;
+      }
+      task._confirmDelete = false;
       this.tasks = this.tasks.filter(t => t.id !== task.id);
       this.saveTasks();
       this.showToast('已删除');
@@ -1444,9 +2269,15 @@ function timeweaver() {
       if (!this.addMinsTask || !this.addMinsValue || this.addMinsValue < 1) return;
       const task = this.addMinsTask;
       const mins = Math.round(this.addMinsValue);
+      const date = this.addMinsDate || this.getDateStr(0);
+      // 校验当日总时长
+      if (!this.checkDurationLimit(date, mins)) {
+        this.showToast('当日时长总和已超过24小时，请检查后再保存');
+        return;
+      }
       // 更新任务累计时长
       task.totalMins += mins;
-      task.todayMins += mins;
+      if (date === this.getDateStr(0)) task.todayMins += mins;
       // 同时写入时间线记录
       const rec = {
         id: Date.now() + Math.random(),
@@ -1456,23 +2287,38 @@ function timeweaver() {
         duration: mins,
         emotion: null,
         dotClass: task.dotClass,
-        date: this.getDateStr(0),
-        time: new Date().toTimeString().slice(0,5),
+        date: date,
+        time: '12:00',
+        _editing: false, _editText: '', _editTag2: '', _editGroup: null,
       };
       this.records.push(rec);
       this.saveToStorage();
       this.saveTasks();
       this.refreshToday();
+      this.refreshHistory();
       this.showAddMins = false;
       this.addMinsValue = 0;
+      this.addMinsDate = this.getDateStr(0);
       this.addMinsTask = null;
       this.showToast('✓ 已添加' + mins + 'min');
     },
 
+    // 校验当日总时长不超过 1440 分钟
+    checkDurationLimit(date, newMins, excludeId) {
+      const total = this.records
+        .filter(r => r.date === date && r.id !== excludeId)
+        .reduce((a, r) => a + (r.duration || 0), 0);
+      return total + newMins <= 1440;
+    },
+
     confirmRecord() {
       if (!this.aiPreview) return;
-      const emo = this.selectedEmotion
-        ? this.emotions.find(e => e.value === this.selectedEmotion).label : null;
+      // 校验当日总时长
+      const newDate = this.getDateStr(0);
+      if (!this.checkDurationLimit(newDate, this.aiPreview.duration || 0)) {
+        this.showToast('当日时长总和已超过24小时，请检查后再保存');
+        return;
+      }
       // 如果用户手动选了复合标签，覆盖 aiPreview 的 tag2b/tag1b
       let tag2b = this.aiPreview.tag2b, tag1b = this.aiPreview.tag1b, colorClassB = this.aiPreview.colorClassB;
       if (this.compoundTag2 && this.compoundGroupB) {
@@ -1485,15 +2331,16 @@ function timeweaver() {
         action: this.inputText.trim(),
         tag2: this.aiPreview.tag2, tag1: this.aiPreview.tag1,
         tag2b: tag2b, tag1b: tag1b,
-        duration: this.aiPreview.duration || 30,
-        emotion: emo, dotClass: this.aiPreview.colorClass,
+        duration: this.aiPreview.duration || 0,
+        dotClass: this.aiPreview.colorClass,
         date: this.getDateStr(0), time: new Date().toTimeString().slice(0,5),
+        _editing: false, _editText: '', _editTag2: '', _editGroup: null,
       };
       this.records.push(rec);
       this.saveToStorage();
       this.refreshToday();
+      this.refreshHistory();
       this.inputText = '';
-      this.selectedEmotion = null;
       this.aiPreview = null;
       this.showCompoundPicker = false;
       this.compoundTag2 = '';
@@ -1507,15 +2354,22 @@ function timeweaver() {
     },
 
     quickRecord(tag, group) {
+      const mins = this.quickRecordMins || 30;
+      if (!this.checkDurationLimit(this.getDateStr(0), mins)) {
+        this.showToast('当日时长总和已超过24小时，请检查后再保存');
+        return;
+      }
       const rec = {
         id: Date.now() + Math.random(), action: tag, tag2: tag, tag1: group.name,
-        tag2b: null, tag1b: null, duration: 30, emotion: null, dotClass: group.dotClass,
+        tag2b: null, tag1b: null, duration: mins, emotion: null, dotClass: group.dotClass,
         date: this.getDateStr(0), time: new Date().toTimeString().slice(0,5),
+        _editing: false, _editText: '', _editTag2: '', _editGroup: null,
       };
       this.records.push(rec);
       this.saveToStorage();
       this.refreshToday();
-      this.showToast('✓ ' + tag + ' 已记录 30min');
+      this.refreshHistory();
+      this.showToast('✓ ' + tag + ' 已记录 ' + mins + 'min');
     },
 
     refreshToday() {
@@ -1533,6 +2387,7 @@ function timeweaver() {
       this.todayFocusMins = focusRecs.reduce((a,r) => a + r.duration, 0);
       this.todayFocusCount = focusRecs.length;
       this.todayMaxFocus = focusRecs.length > 0 ? Math.max(...focusRecs.map(r => r.duration)) : 0;
+      this.updateFocusStats();
       this.computePieData();
       if (this.currentPage === 'chart') {
         setTimeout(() => this.renderCharts(), 50);
@@ -1663,8 +2518,6 @@ function timeweaver() {
       let recs = [], label = '';
       const startDate = this.customStartDate || this.getDateStr(0);
       const endDate = this.customEndDate || this.getDateStr(0);
-
-      // 所有周期统一使用日期范围筛选
       recs = this.records.filter(r => r.date >= startDate && r.date <= endDate);
 
       if (this.reportPeriod === 'day')        label = '当日';
@@ -1673,31 +2526,22 @@ function timeweaver() {
       else if (this.reportPeriod === 'half')  label = '近半年';
       else if (this.reportPeriod === 'year')  label = '近一年';
       else                                    label = '自定义';
-
       if (this.dateRangeText) label += '（' + this.dateRangeText + '）';
-
       if (this.reportTag !== 'all') {
         recs = recs.filter(r => r.tag1 === this.reportTag);
         label += '·' + this.reportTag;
       }
-
       this.reportTitle = label + '时间审计报告';
 
-      // 数据汇总：全部→按一级标签；选了一级标签→按二级标签
+      // 数据汇总
       let barData = {};
       if (this.reportTag === 'all') {
-        // 按一级标签汇总
         this.tagGroups.forEach(g => barData[g.name] = { mins: 0, color: g.color });
         recs.forEach(r => {
-          if (r.tag1b) {
-            // 复合行为计入折叠时间，不重复计入 tag1/tag1b
-            if (barData['折叠时间']) barData['折叠时间'].mins += r.duration;
-          } else {
-            if (barData[r.tag1]) barData[r.tag1].mins += r.duration;
-          }
+          if (r.tag1b) { if (barData['折叠时间']) barData['折叠时间'].mins += r.duration; }
+          else { if (barData[r.tag1]) barData[r.tag1].mins += r.duration; }
         });
       } else {
-        // 按二级标签汇总（选了一级标签下的所有二级标签）
         const group = this.tagGroups.find(g => g.name === this.reportTag);
         barData = {};
         (group?.tags || []).forEach(t => barData[t] = { mins: 0, color: group.color });
@@ -1707,56 +2551,84 @@ function timeweaver() {
         });
       }
       this._reportBarData = barData;
+      this._reportRecs = recs;
+      const totalMins = recs.reduce((a,r) => a+r.duration, 0);
 
-      const invisibleTags = ['做饭','打扫卫生','洗衣晾晒','采购日用品','缴费办事','陪娃互动','接送家人','陪伴家人'];
+      // 隐形劳动
+      const invisibleTags = ['做饭','家务','采购日用品','缴费办事','陪娃互动','接送家人','陪伴家人'];
       const invisibleMins = recs.filter(r => invisibleTags.includes(r.tag2)).reduce((a,r) => a+r.duration, 0);
       this.invisibleLabor = { mins: invisibleMins, desc: '家务、育儿、家庭协调等女性隐形劳动长期被忽视，这里为您完整量化。' };
 
-      // 折叠时间统计
+      // 折叠时间
       const foldRecs = recs.filter(r => r.tag1b);
       this.reportFoldMins = foldRecs.reduce((a,r) => a+r.duration, 0);
       this.reportFoldDetails = foldRecs.map(r => ({
-        id: r.id, tag2: r.tag2, tag2b: r.tag2b,
-        tag1: r.tag1, tag1b: r.tag1b, duration: r.duration,
-        dotClass: r.dotClass, colorClassB: r.colorClassB,
+        id: r.id, tag2: r.tag2, tag2b: r.tag2b, tag1: r.tag1, tag1b: r.tag1b,
+        duration: r.duration, dotClass: r.dotClass, colorClassB: r.colorClassB,
       }));
       this.reportFoldDesc = '复合行为（如通勤+听播客、带娃+听书）的重叠时段已自动计入折叠时间，体现了时间复用能力。';
 
+      // ---- 时间贫困评估（刚性标签：工作、学习、家务、通勤） ----
+      const rigidTags = ['日常办公','开会','写方案/文档','客户沟通','业务学习','副业经营','访谈/调研','创作产出','财务管理',
+                         '阅读','学习课程','练习技能','写作创作','交通出行','做饭','家务','采购日用品','缴费办事','陪娃互动','接送家人','陪伴家人'];
+      const rigidMins = recs.filter(r => rigidTags.includes(r.tag2)).reduce((a,r) => a+r.duration, 0);
+      const freeMins = Math.max(0, totalMins - rigidMins);
+      const povertyIdx = totalMins > 0 ? Math.round(rigidMins / totalMins * 100) : 0;
+      let povertyLevel = '时间富裕', povertyColor = 'text-green-500';
+      if (povertyIdx >= 60) { povertyLevel = '重度时间贫困'; povertyColor = 'text-red-500'; }
+      else if (povertyIdx >= 40) { povertyLevel = '中度时间贫困'; povertyColor = 'text-orange-500'; }
+      else if (povertyIdx >= 30) { povertyLevel = '轻度时间贫困'; povertyColor = 'text-blue-500'; }
+      this.reportPoverty = { index: povertyIdx, level: povertyLevel, freeMins, colorClass: povertyColor };
+
+      // ---- 异常时间模式识别 ----
       this.reportAlerts = [];
-      const funMins = (barData['好玩时间']?.mins) || 0;
-      const totalMins = recs.reduce((a,r) => a+r.duration, 0);
-      if (funMins > 500 && totalMins > 0) {
-        this.reportAlerts.push(label + '好玩时间累计 ' + funMins + 'min，占总记录 ' + Math.round(funMins/totalMins*100) + '%，碎片化消耗较为集中。');
+      if (this.reportTag === 'all') {
+        this.tagGroups.forEach(g => {
+          const groupRecs = recs.filter(r => r.tag1 === g.name);
+          if (groupRecs.length === 0) return;
+          const dayMap = {};
+          groupRecs.forEach(r => { if (!dayMap[r.date]) dayMap[r.date] = []; dayMap[r.date].push(r); });
+          let totalFragDays = 0, totalFragMins = 0;
+          Object.values(dayMap).forEach(dr => {
+            const frags = dr.filter(r => r.duration <= 15);
+            if (frags.length >= 3) { totalFragDays++; totalFragMins += frags.reduce((a,r) => a+r.duration, 0); }
+          });
+          if (totalFragDays > 0) {
+            this.reportAlerts.push(label + '【' + g.name + '】累计约' + totalFragMins + '分钟，分布在' + totalFragDays + '天的碎片时段，高频碎片化消耗明显。');
+          }
+        });
       }
-      const survMins = (barData['生存时间']?.mins) || 0;
-      if (survMins > 3000) {
-        this.reportAlerts.push(label + '生存时间累计 ' + Math.round(survMins/60) + 'h，日常运转占比偏高。');
+      const nightRecs = recs.filter(r => { const h = parseInt(r.time ? r.time.split(':')[0] : '12'); return h >= 23 || h < 5; });
+      if (nightRecs.length > 0) {
+        const nightMins = nightRecs.reduce((a,r) => a+r.duration, 0);
+        const nightTags = [...new Set(nightRecs.map(r => r.tag1))].join('、');
+        this.reportAlerts.push('检测到【' + nightTags + '】有' + nightMins + '分钟发生在深夜时段（23:00-05:00），可能影响休息质量。');
       }
-      const flowMins = (barData['心流时间']?.mins) || 0;
-      if (flowMins < 120 && totalMins > 1000) {
-        this.reportAlerts.push(label + '心流时间仅 ' + flowMins + 'min，深度投入与滋养内心的活动时间较少。');
+      if (this.reportTag === 'all') {
+        this.tagGroups.forEach(g => {
+          const longRecs = recs.filter(r => r.tag1 === g.name && r.duration >= 120);
+          if (longRecs.length > 0) {
+            const maxMins = Math.max(...longRecs.map(r => r.duration));
+            this.reportAlerts.push('【' + g.name + '】有单次连续' + maxMins + '分钟的长时间消耗，建议适当穿插休息。');
+          }
+        });
       }
 
-      const freeDaily = Math.round(this.freeMins);
-      const idx = Math.round((1 - (freeDaily / 1440)) * 100);
-      let level = '时间富裕', colorClass = 'text-green-500';
-      if (idx >= 70) { level = '重度时间贫困'; colorClass = 'text-red-500'; }
-      else if (idx >= 50) { level = '轻度时间贫困'; colorClass = 'text-orange-500'; }
-      else if (idx >= 30) { level = '时间适中'; colorClass = 'text-blue-500'; }
-      this.reportPoverty = { index: idx, level, freeMins: freeDaily, colorClass };
-
+      // ---- 温和建议 ----
       this.reportTips = [];
-      if (funMins > 500) this.reportTips.push('检测到好玩时间累计 ' + funMins + 'min，建议尝试将部分刷短视频时段替换为散步或阅读，将被动消耗转化为主动恢复。');
-      if (survMins > 3000) this.reportTips.push('家务时间较长（' + Math.round(survMins/60) + 'h），建议尝试集中批量处理，如周末统一备餐、工作日只做基础整理，挤出每日专属独处时间。');
-      const commuteRecs = recs.filter(r => r.tag2 === '通勤');
-      if (commuteRecs.length > 0) {
+      if (this.reportTag === 'all') {
+        const funMins = (barData['好玩时间']?.mins) || 0;
+        if (funMins > 500) this.reportTips.push('检测到好玩时间累计' + funMins + '分钟，建议将部分刷短视频时段替换为散步或阅读，将被动消耗转化为主动恢复。');
+        const survMins = (barData['生存时间']?.mins) || 0;
+        if (survMins > 3000) this.reportTips.push('家务时间较长（约' + Math.round(survMins/60) + '小时），建议周末集中备餐、工作日只做基础整理，可挤出每日独处时间。');
+        const commuteRecs = recs.filter(r => r.tag2 === '通勤');
         const commuteMins = commuteRecs.reduce((a,r) => a+r.duration, 0);
-        this.reportTips.push('通勤时间累计 ' + commuteMins + 'min，建议尝试通勤时听行业播客，将被动时间转化为赚钱时间。');
+        if (commuteMins > 0) this.reportTips.push('通勤时段可尝试听行业播客，将被动时间转化为学习时间，累计' + commuteMins + '分钟的碎片时间也能汇聚成知识积累。');
+        const flowMins = (barData['心流时间']?.mins) || 0;
+        if (flowMins < 120 && totalMins > 1000) this.reportTips.push('心流时间偏少，建议每天预留至少20分钟做一件滋养内心的事，哪怕只是独处放空。');
       }
-      if (flowMins < 120) this.reportTips.push('心流时间偏少，建议每天预留至少 20 分钟做一件滋养内心的事，哪怕只是独处放空。');
       if (this.reportTips.length === 0) {
-        this.reportTips.push('时间分配较为均衡，继续保持当前节奏即可。');
-        this.reportTips.push('建议持续记录，长期数据将帮助发现更多可优化空间。');
+        this.reportTips.push('暂无足够数据生成优化建议，继续记录更多时间，我会为你提供更贴心的分析。');
       }
 
       this.reportGenerated = true;
@@ -1808,195 +2680,211 @@ function timeweaver() {
 
     buildReportHTML() {
       const esc = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      let html = `<!DOCTYPE html><html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>时间审计报告</title>
-<script src="https://cdn.tailwindcss.com"><\/script>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f3f4f6;}</style>
-</head><body class="p-4 max-w-md mx-auto">
-<div class="space-y-4">`;
+      let html = '<!DOCTYPE html><html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">';
+      html += '<title>时间审计报告</title>';
+      html += '<script src="https://cdn.tailwindcss.com"></' + 'script>';
+      html += '<style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f3f4f6;}</style>';
+      html += '</head><body class="p-4 max-w-md mx-auto">';
+      html += '<div class="space-y-4">';
 
       // 标题
-      html += `<div class="bg-gradient-to-br from-purple-600 to-indigo-600 text-white rounded-2xl p-5">
-        <h1 class="text-lg font-bold">${esc(this.reportTitle)}</h1>
-        <p class="text-xs text-white/80 mt-1">${esc(this.dateRangeText || '')}</p>
-      </div>`;
+      html += '<div class="bg-gradient-to-br from-purple-600 to-indigo-600 text-white rounded-2xl p-5">';
+      html += '<h1 class="text-lg font-bold">' + esc(this.reportTitle) + '</h1>';
+      html += '<p class="text-xs text-white/80 mt-1">' + esc(this.dateRangeText || '') + '</p>';
+      html += '</div>';
 
-      // 分类时长柱状图
       const barData = this._reportBarData || {};
       const maxMins = Math.max(...Object.values(barData).map(d => d.mins), 1);
-      html += `<div class="bg-white rounded-2xl shadow p-4">
-        <h2 class="text-sm font-bold text-gray-700 mb-3">${this.reportTag === 'all' ? '📊 一级标签活动时长' : '📊 二级标签活动时长'}</h2>`;
-      Object.entries(barData).forEach(([name, d]) => {
-        if (d.mins === 0) return;
-        const barW = (d.mins / maxMins * 100).toFixed(0);
-        html += `<div class="mb-3">
-          <div class="flex items-center justify-between text-xs mb-1">
-            <span class="text-gray-600">${esc(name)}</span>
-            <span class="text-gray-700 font-medium">${d.mins}min</span>
-          </div>
-          <div class="w-full h-6 bg-gray-100 rounded-lg overflow-hidden flex items-center">
-            <div class="h-full rounded-lg flex items-center justify-end pr-2" style="width:${barW}%;background:${d.color}">
-              <span class="text-[10px] text-white font-medium" x-show="${barW} > 15">${barW}%</span>
-            </div>
-          </div>
-        </div>`;
-      });
-      html += `</div>`;
 
-      // 隐形劳动（仅标签为全部时展示）
-      if (this.reportTag === 'all') {
-        html += `<div class="bg-white rounded-2xl shadow p-4">
-          <h2 class="text-sm font-bold text-gray-700 mb-2">🫧 隐形劳动总时长</h2>
-          <p class="text-2xl font-bold text-orange-500">${this.invisibleLabor.mins}min</p>
-          <p class="text-xs text-gray-400 mt-1">${(this.invisibleLabor.mins/60).toFixed(1)} 小时（家务+育儿+家庭协调）</p>
-          <p class="text-xs text-gray-500 mt-2">${esc(this.invisibleLabor.desc)}</p>
-        </div>`;
-      }
-
-      // 折叠时间
-      if (this.reportFoldMins > 0) {
-        html += `<div class="bg-white rounded-2xl shadow p-4">
-          <h2 class="text-sm font-bold text-gray-700 mb-2">🔀 折叠时间统计</h2>
-          <p class="text-2xl font-bold text-teal-500">${this.reportFoldMins}min</p>
-          <p class="text-xs text-gray-400 mt-1">${(this.reportFoldMins/60).toFixed(1)} 小时（复合行为重叠时段）</p>
-          <div class="space-y-1.5 mt-3">`;
-        this.reportFoldDetails.forEach(r => {
-          html += `<div class="flex items-center gap-2 text-xs bg-teal-50 rounded-lg px-2.5 py-2">
-            <span class="text-gray-600 flex-1">${esc(r.tag2)} × ${esc(r.tag2b)}</span>
-            <span class="text-gray-400">${r.duration}min</span>
-          </div>`;
+      // ===== 模块1：时长统计 =====
+      html += '<div class="bg-white rounded-2xl shadow p-4">';
+      html += '<h2 class="text-sm font-bold text-gray-700 mb-3">📊 时长统计</h2>';
+      const entries = Object.entries(barData).filter(([_,d]) => d.mins > 0).sort((a,b) => b[1].mins - a[1].mins);
+      if (entries.length === 0) {
+        html += '<p class="text-xs text-gray-400 text-center py-4">该筛选条件下暂无数据</p>';
+      } else {
+        entries.forEach(([name, d]) => {
+          const barW = (d.mins / maxMins * 100).toFixed(0);
+          const display = d.mins >= 60 ? (d.mins/60).toFixed(1) + 'h' : d.mins + 'min';
+          html += '<div class="mb-3">';
+          html += '<div class="flex items-center justify-between text-xs mb-1">';
+          html += '<span class="text-gray-600">' + esc(name) + '</span>';
+          html += '<span class="text-gray-700 font-medium">' + display + '</span>';
+          html += '</div>';
+          html += '<div class="w-full h-6 bg-gray-100 rounded-lg overflow-hidden flex items-center">';
+          html += '<div class="h-full rounded-lg" style="width:' + barW + '%;background:' + d.color + '"></div>';
+          html += '</div>';
+          html += '</div>';
         });
-        html += `</div></div>`;
       }
+      html += '</div>';
 
-      // AI异常识别
-      if (this.reportAlerts.length > 0) {
-        html += `<div class="bg-white rounded-2xl shadow p-4">
-          <h2 class="text-sm font-bold text-gray-700 mb-2">🔍 AI 异常时间模式识别</h2>
-          <div class="space-y-2">`;
-        this.reportAlerts.forEach(a => {
-          html += `<div class="flex items-start gap-2 text-xs p-2 bg-gray-50 rounded-lg">
-            <span class="text-gray-400">●</span><span class="text-gray-600">${esc(a)}</span>
-          </div>`;
-        });
-        html += `</div><p class="text-xs text-gray-400 mt-2">仅客观展示数据，不做价值评判</p></div>`;
-      }
-
-      // 贫困评估（仅标签为全部时展示）
+      // ===== 仅标签为全部时展示模块2-5 =====
       if (this.reportTag === 'all') {
-        html += `<div class="bg-white rounded-2xl shadow p-4">
-          <h2 class="text-sm font-bold text-gray-700 mb-2">📉 时间贫困评估</h2>
-          <div class="flex items-baseline gap-2">
-            <span class="text-2xl font-bold ${this.reportPoverty.colorClass}">${this.reportPoverty.index}%</span>
-            <span class="text-sm ${this.reportPoverty.colorClass}">${esc(this.reportPoverty.level)}</span>
-          </div>
-          <p class="text-xs text-gray-500 mt-1">可自由支配时间：${this.reportPoverty.freeMins}min</p>
-        </div>`;
-      }
 
-      // 温和建议
-      html += `<div class="bg-white rounded-2xl shadow p-4">
-        <h2 class="text-sm font-bold text-gray-700 mb-2">💡 温和优化建议</h2>
-        <div class="space-y-2">`;
-      this.reportTips.forEach(t => {
-        html += `<div class="flex items-start gap-2 text-xs p-2 bg-purple-50 rounded-lg">
-          <span class="text-purple-400">→</span><span class="text-gray-600">${esc(t)}</span>
-        </div>`;
-      });
-      html += `</div><p class="text-xs text-gray-400 mt-2">无负面指责，仅温和微调方案</p></div>`;
+        // 模块2：预期vs实际对照分析
+        const ratios = this.getActualRatios(barData);
+        if (ratios.length > 0) {
+          html += '<div class="bg-white rounded-2xl shadow p-4">';
+          html += '<h2 class="text-sm font-bold text-gray-700 mb-3">🎯 时间分配对照分析</h2>';
+          let hasBigDiff = false;
+          ratios.forEach(r => {
+            const diff = Math.round((r.actual - r.expected) * 10) / 10;
+            const diffClass = Math.abs(diff) > 10 ? 'text-orange-500' : 'text-green-500';
+            const diffSign = diff > 0 ? '+' : '';
+            if (Math.abs(diff) > 10) hasBigDiff = true;
+            html += '<div class="mb-3">';
+            html += '<div class="flex items-center justify-between text-xs mb-1">';
+            html += '<span class="text-gray-600">' + esc(r.name) + '</span>';
+            html += '<span class="' + diffClass + ' font-medium">实际' + r.actual + '% / 预期' + r.expected + '%（' + diffSign + diff + '%）</span>';
+            html += '</div>';
+            html += '<div class="flex items-center gap-1 h-5">';
+            html += '<div class="flex-1 h-5 bg-gray-100 rounded-lg overflow-hidden flex items-center">';
+            html += '<div class="h-full rounded-lg" style="width:' + r.actual + '%;background:' + r.color + '"></div>';
+            html += '</div>';
+            html += '<span class="text-[10px] text-gray-400 w-6 text-center">实际</span>';
+            html += '</div>';
+            html += '<div class="flex items-center gap-1 h-5 mt-0.5">';
+            html += '<div class="flex-1 h-5 bg-gray-100 rounded-lg overflow-hidden flex items-center">';
+            html += '<div class="h-full rounded-lg opacity-60" style="width:' + r.expected + '%;background:' + r.color + '"></div>';
+            html += '</div>';
+            html += '<span class="text-[10px] text-gray-400 w-6 text-center">预期</span>';
+            html += '</div>';
+            html += '</div>';
+          });
+          // 温和建议
+          html += '<div class="mt-3 p-3 bg-purple-50 rounded-lg"><p class="text-xs text-gray-600">';
+          if (hasBigDiff) {
+            const diffs = ratios.filter(r => Math.abs(r.actual - r.expected) > 10);
+            const tips = diffs.map(d => {
+              const diff = Math.round((d.actual - d.expected) * 10) / 10;
+              if (diff > 0) {
+                return '你在【' + esc(d.name) + '】上花费的时间比预期多了' + Math.abs(diff) + '%，可以留意一下这方面的平衡哦';
+              } else {
+                return '你在【' + esc(d.name) + '】上花费的时间比预期少了' + Math.abs(diff) + '%，如果方便的话可以稍微多留一点时间给它';
+              }
+            });
+            html += esc(tips.join('；') + '。不用着急，慢慢调整就好～');
+          } else {
+            html += '你的时间分配很接近你的预期，继续保持！';
+          }
+          html += '</p></div></div>';
+        }
+
+        // 模块3：异常时间模式识别
+        html += '<div class="bg-white rounded-2xl shadow p-4">';
+        html += '<h2 class="text-sm font-bold text-gray-700 mb-2">🔍 异常时间模式识别</h2>';
+        if (this.reportAlerts.length > 0) {
+          html += '<div class="space-y-2">';
+          this.reportAlerts.forEach(a => {
+            html += '<div class="flex items-start gap-2 text-xs p-2 bg-gray-50 rounded-lg"><span class="text-gray-400">●</span><span class="text-gray-600">' + esc(a) + '</span></div>';
+          });
+          html += '</div>';
+        } else {
+          html += '<p class="text-xs text-gray-400 text-center py-4">暂未检测到明显异常时间模式，继续保持～</p>';
+        }
+        html += '</div>';
+
+        // 模块3.5：情绪分析
+        const recs = this._reportRecs || [];
+        const emotionAdvice = this.buildEmotionAnalysis(recs);
+        html += '<div class="bg-white rounded-2xl shadow p-4">';
+        html += '<h2 class="text-sm font-bold text-gray-700 mb-2">💭 情绪分析</h2>';
+        html += '<p class="text-xs text-gray-600">' + esc(emotionAdvice) + '</p>';
+        html += '</div>';
+
+        // 模块4：时间贫困评估
+        html += '<div class="bg-white rounded-2xl shadow p-4">';
+        html += '<h2 class="text-sm font-bold text-gray-700 mb-2">📉 时间贫困评估</h2>';
+        html += '<div class="flex items-baseline gap-2">';
+        html += '<span class="text-2xl font-bold ' + this.reportPoverty.colorClass + '">' + this.reportPoverty.index + '%</span>';
+        html += '<span class="text-sm ' + this.reportPoverty.colorClass + '">' + esc(this.reportPoverty.level) + '</span>';
+        html += '</div>';
+        html += '<p class="text-xs text-gray-500 mt-1">个人自由时间：' + Math.round(this.reportPoverty.freeMins/60*10)/10 + ' 小时</p>';
+        html += '</div>';
+
+        // 模块5：温和优化建议
+        html += '<div class="bg-white rounded-2xl shadow p-4">';
+        html += '<h2 class="text-sm font-bold text-gray-700 mb-2">💡 给你的小建议</h2>';
+        html += '<div class="space-y-2">';
+        this.reportTips.forEach(t => {
+          html += '<div class="flex items-start gap-2 text-xs p-2 bg-purple-50 rounded-lg"><span class="text-purple-400">→</span><span class="text-gray-600">' + esc(t) + '</span></div>';
+        });
+        html += '</div>';
+        html += '<p class="text-xs text-gray-400 mt-2">无负面指责，仅温和微调方案</p>';
+        html += '</div>';
+
+      } else {
+        // 非全部标签时：仅显示时长统计（二级标签），其余模块不显示
+        html += '<p class="text-xs text-gray-400 text-center py-2">以上为当前筛选条件下的时长统计，如需查看完整报告请选择"全部"标签</p>';
+      }
 
       // 导出按钮
-      html += `<button onclick="window.print()" class="w-full border border-purple-300 text-purple-600 text-sm py-2.5 rounded-xl mt-2">📤 打印/导出报告</button>`;
-      html += `</div></body></html>`;
+      html += '<button onclick="window.print()" class="w-full border border-purple-300 text-purple-600 text-sm py-2.5 rounded-xl mt-2">📤 打印/导出报告</button>';
+      html += '</div></body></html>';
       return html;
-    },
-
-    loadSampleData(silent) {
-      const samples = [
-        { action: '早起做饭、打扫客厅', tag2: '做饭', tag1: '生存时间', tag2b: null, tag1b: null, duration: 90, emotion: '😐 平静', dotClass: 'bg-survive', time: '07:00' },
-        { action: '通勤地铁听行业播客', tag2: '通勤', tag1: '生存时间', tag2b: '通勤听播客', tag1b: '赚钱时间', duration: 40, emotion: '😐 平静', dotClass: 'bg-survive', time: '08:00' },
-        { action: '线上会议', tag2: '开会', tag1: '赚钱时间', tag2b: null, tag1b: null, duration: 120, emotion: '😔 消极', dotClass: 'bg-earn', time: '09:30' },
-        { action: '撰写工作报表', tag2: '写方案/文档', tag1: '赚钱时间', tag2b: null, tag1b: null, duration: 180, emotion: null, dotClass: 'bg-earn', time: '12:00' },
-        { action: '辅导孩子作业', tag2: '陪娃互动', tag1: '心流时间', tag2b: null, tag1b: null, duration: 80, emotion: '😐 平静', dotClass: 'bg-flow', time: '19:00' },
-        { action: '刷短视频', tag2: '刷短视频', tag1: '好玩时间', tag2b: null, tag1b: null, duration: 60, emotion: null, dotClass: 'bg-fun', time: '20:30' },
-        { action: '追剧', tag2: '追剧看电影', tag1: '好玩时间', tag2b: null, tag1b: null, duration: 50, emotion: '😊 积极', dotClass: 'bg-fun', time: '21:00' },
-        { action: '护肤、看书独处', tag2: '护肤', tag1: '好看时间', tag2b: null, tag1b: null, duration: 40, emotion: '😊 积极', dotClass: 'bg-beauty', time: '22:00' },
-      ];
-      const newRecs = [];
-      for (let d = 6; d >= 0; d--) {
-        const date = this.getDateStr(-d);
-        if (d === 0) {
-          // 今天：完整写入全部8条，确保图谱页有数据
-          samples.forEach((s, i) => {
-            newRecs.push({
-              id: Date.now() + Math.random() + d * 1000 + i,
-              ...s, date: date,
-            });
-          });
-        } else {
-          // 历史6天：随机跳过1-2条模拟碎片化
-          const daySamples = samples.filter(() => Math.random() > 0.15);
-          daySamples.forEach((s, i) => {
-            newRecs.push({
-              id: Date.now() + Math.random() + d * 1000 + i,
-              ...s, date: date,
-            });
-          });
-        }
-      }
-      this.records = newRecs;
-      this.saveToStorage();
-      this.refreshToday();
-      if (!silent) this.showToast('📥 7天示例数据已填充');
     },
 
     clearData() {
       if (!confirm('确定清空所有数据？此操作不可恢复。')) return;
       this.records = [];
       this.todayRecords = [];
+      this.tasks = [];
+      this.activeTasks = [];
+      this.pausedTasks = [];
+      this.completedTasks = [];
       this.reportGenerated = false;
       localStorage.removeItem('timeweaver_records');
+      localStorage.removeItem('timeweaver_tasks');
       this.showToast('🗑️ 已清空所有数据');
     },
 
     addTagGroup() {
+      // 兼容旧调用
+      this.addTagGroupDraft();
+    },
+
+    saveQuickRecordMins() {
+      localStorage.setItem('timeweaver_quickMins', String(this.quickRecordMins));
+      this.showToast('已保存');
+    },
+
+    loadQuickRecordMins() {
+      const data = localStorage.getItem('timeweaver_quickMins');
+      if (data) this.quickRecordMins = parseInt(data) || 30;
+    },
+
+    addTagGroupDraft() {
       if (!this.newTagGroupName.trim()) return;
       const name = this.newTagGroupName.trim();
-      if (this.tagGroups.some(g => g.name === name)) {
+      if (this.tagGroupsDraft.some(g => g.name === name)) {
         this.showToast('标签名已存在');
         return;
       }
-      this.tagGroups.push({
+      this.tagGroupsDraft.push({
         name: name,
         color: this.newTagGroupColor,
         dotClass: '',
         tags: [],
       });
-      // 为新标签生成 dotClass（用内联色）
-      const idx = this.tagGroups.length - 1;
-      this.tagGroups[idx].dotClass = '';
-      this.tagGroups[idx]._inlineColor = this.newTagGroupColor;
       this.showAddTagGroup = false;
       this.newTagGroupName = '';
-      this.showToast('✓ 已新增一级标签');
+      this.showToast('已添加到草稿，点"确认保存"生效');
     },
 
-    removeTagGroup(index) {
-      const group = this.tagGroups[index];
-      if (!confirm('确定删除「' + group.name + '」？该标签下的记录仍保留，但将无法按此标签筛选。')) return;
-      this.tagGroups.splice(index, 1);
-      this.showToast('已删除一级标签');
+    removeTagGroupDraft(index) {
+      this.tagGroupsDraft.splice(index, 1);
     },
 
-    startAddTag2(groupIndex) {
+    startAddTag2Draft(groupIndex) {
       this.addingTag2Index = groupIndex;
       this.newTag2Name = '';
     },
 
-    confirmAddTag2() {
+    confirmAddTag2Draft() {
       const name = this.newTag2Name.trim();
       if (!name) return;
-      const group = this.tagGroups[this.addingTag2Index];
+      const group = this.tagGroupsDraft[this.addingTag2Index];
       if (group.tags.includes(name)) {
         this.showToast('该二级标签已存在');
         return;
@@ -2004,12 +2892,166 @@ function timeweaver() {
       group.tags.push(name);
       this.addingTag2Index = -1;
       this.newTag2Name = '';
-      this.showToast('✓ 已新增二级标签');
+    },
+
+    removeTag2Draft(groupIndex, tagIndex) {
+      const group = this.tagGroupsDraft[groupIndex];
+      if (group.tags.length <= 1) {
+        this.showToast('每个一级标签至少保留1个二级标签');
+        return;
+      }
+      group.tags.splice(tagIndex, 1);
+    },
+
+    // 展开标签管理时初始化草稿
+    initTagDraft() {
+      this.tagGroupsDraft = JSON.parse(JSON.stringify(this.tagGroups));
+    },
+
+    saveTagDraft() {
+      this.tagGroups = JSON.parse(JSON.stringify(this.tagGroupsDraft));
+      this.showTagManager = false;
+      this.showAddTagGroup = false;
+      this.addingTag2Index = -1;
+      this.computePieData();
+      this.refreshToday();
+      this.showToast('✓ 标签修改已保存');
+    },
+
+    cancelTagDraft() {
+      this.showTagManager = false;
+      this.showAddTagGroup = false;
+      this.addingTag2Index = -1;
+      this.newTagGroupName = '';
+      this.newTag2Name = '';
+      this.tagGroupsDraft = [];
+    },
+
+    // ===== 时间预期管理 =====
+    adjustExpectedRatio(changedIndex, newValue) {
+      newValue = parseInt(newValue);
+      const ratios = this.expectedRatios;
+      const oldVal = ratios[changedIndex].ratio;
+      const diff = newValue - oldVal;
+      // 其他标签的当前总和
+      const othersTotal = ratios.reduce((a,g,i) => i===changedIndex ? a : a + g.ratio, 0);
+      if (othersTotal === 0) {
+        // 其他全是0，直接设置
+        ratios[changedIndex].ratio = newValue;
+        // 剩余均分...但其他都是0没法均分，直接设
+        return;
+      }
+      // 从其他标签等比例扣除/增加
+      ratios.forEach((g, i) => {
+        if (i === changedIndex) {
+          g.ratio = newValue;
+        } else {
+          const share = g.ratio / othersTotal;
+          g.ratio = Math.max(0, Math.round((g.ratio - diff * share) * 10) / 10);
+        }
+      });
+      // 修正取整误差
+      const total = ratios.reduce((a,g) => a + g.ratio, 0);
+      const remain = 100 - total;
+      if (remain !== 0) {
+        // 加到最大的非当前标签上
+        let maxIdx = -1, maxVal = -1;
+        ratios.forEach((g, i) => {
+          if (i !== changedIndex && g.ratio > maxVal) { maxVal = g.ratio; maxIdx = i; }
+        });
+        if (maxIdx >= 0) ratios[maxIdx].ratio = Math.max(0, ratios[maxIdx].ratio + remain);
+      }
+    },
+
+    saveExpectedRatios() {
+      localStorage.setItem('timeweaver_expected', JSON.stringify(this.expectedRatios));
+      this.showToast('✓ 时间预期已保存');
+    },
+
+    loadExpectedRatios() {
+      const data = localStorage.getItem('timeweaver_expected');
+      if (data) { try { this.expectedRatios = JSON.parse(data); } catch(e) {} }
+    },
+
+    // 获取实际比例（用于报告对照）
+    getActualRatios(barData) {
+      const total = Object.values(barData).reduce((a,d) => a + d.mins, 0);
+      if (total === 0) return [];
+      return this.tagGroups.map(g => {
+        const mins = barData[g.name]?.mins || 0;
+        return {
+          name: g.name, color: g.color,
+          actual: Math.round(mins / total * 1000) / 10,
+          expected: this.expectedRatios.find(e => e.name === g.name)?.ratio || 0,
+          mins: mins,
+        };
+      }).filter(x => x.actual > 0 || x.expected > 0);
+    },
+
+    // 生成对照建议
+    buildCompareAdvice(ratios) {
+      const deviations = ratios.map(r => ({
+        ...r,
+        diff: Math.round((r.actual - r.expected) * 10) / 10,
+      }));
+      const bigDeviations = deviations.filter(d => Math.abs(d.diff) > 10);
+      if (bigDeviations.length === 0) {
+        return '你的时间分配很接近你的预期，继续保持这个节奏就好啦～';
+      }
+      let tips = [];
+      bigDeviations.forEach(d => {
+        if (d.diff > 0) {
+          tips.push(d.name + '实际占比比预期多了' + d.diff + '%，可能最近在这方面投入了不少精力');
+        } else {
+          tips.push(d.name + '实际占比比预期少了' + Math.abs(d.diff) + '%，如果方便的话可以稍微多留一点时间给它');
+        }
+      });
+      return tips.join('；') + '。不用着急，慢慢调整就好～';
+    },
+
+    // 情绪分析：基于记录文字做积极/消极倾向判断
+    buildEmotionAnalysis(recs) {
+      if (!recs || recs.length === 0) return '暂无情绪数据，继续记录更多时间，我会为你提供更贴心的情绪分析。';
+      const positiveWords = ['开心','高兴','快乐','幸福','满足','期待','兴奋','惊喜','欣慰','轻松','愉快','成就感','好爽','好棒','太棒了','不错','顺利','成功','完成','收获','进步','感恩','温暖','治愈','喜欢','享受','美滋滋','爽','嗨','nice','great','哈哈','嘿嘿','嘻嘻'];
+      const negativeWords = ['烦','焦虑','累','疲惫','崩溃','难过','伤心','失望','生气','愤怒','烦躁','压力','紧张','害怕','担心','无助','委屈','郁闷','无聊','不开心','痛苦','煎熬','厌倦','沮丧','绝望','压抑','崩溃','烦死了','好烦','好累','好难','受不了','糟糕','失败','不行','难搞','头大','心累','emo','哎','唉'];
+      let positiveCount = 0, negativeCount = 0, total = 0;
+      recs.forEach(r => {
+        const text = (r.action || '') + (r.tag2 || '');
+        if (!text.trim()) return;
+        total++;
+        const hasPositive = positiveWords.some(w => text.includes(w));
+        const hasNegative = negativeWords.some(w => text.includes(w));
+        if (hasPositive && !hasNegative) positiveCount++;
+        else if (hasNegative && !hasPositive) negativeCount++;
+        // 同时包含积极和消极的不计入
+      });
+      if (total === 0) return '暂无情绪数据，继续记录更多时间，我会为你提供更贴心的情绪分析。';
+      const positiveRatio = Math.round(positiveCount / total * 100);
+      const negativeRatio = Math.round(negativeCount / total * 100);
+      if (negativeRatio > 30) {
+        return '最近消极情绪记录偏多（约' + negativeRatio + '%），你可能承受了较多压力。建议给自己留一些独处放空的时间，哪怕只是10分钟，也能让心情慢慢恢复哦～';
+      }
+      if (positiveRatio > 60) {
+        return '积极情绪占比较高（约' + positiveRatio + '%），看来这段时间状态不错，继续保持～';
+      }
+      return '情绪以平静为主，生活中保持了一种稳定的节奏，这种状态也很珍贵。';
+    },
+
+    removeTagGroup(index) {
+      // 兼容旧调用
+      this.removeTagGroupDraft(index);
+    },
+
+    startAddTag2(groupIndex) {
+      this.startAddTag2Draft(groupIndex);
+    },
+
+    confirmAddTag2() {
+      this.confirmAddTag2Draft();
     },
 
     removeTag2(groupIndex, tagIndex) {
-      this.tagGroups[groupIndex].tags.splice(tagIndex, 1);
-      this.showToast('已删除二级标签');
+      this.removeTag2Draft(groupIndex, tagIndex);
     },
 
     saveToStorage() {
@@ -2018,7 +3060,19 @@ function timeweaver() {
 
     loadFromStorage() {
       const data = localStorage.getItem('timeweaver_records');
-      if (data) { try { this.records = JSON.parse(data); } catch(e) { this.records = []; } }
+      if (data) {
+        try {
+          const parsed = JSON.parse(data);
+          // 为旧记录补齐编辑态字段，确保 Alpine.js 响应式追踪正常
+          this.records = (parsed || []).map(r => ({
+            ...r,
+            _editing: r._editing || false,
+            _editText: r._editText || '',
+            _editTag2: r._editTag2 || '',
+            _editGroup: r._editGroup || null,
+          }));
+        } catch(e) { this.records = []; }
+      }
     },
 
     switchPage(page) {
@@ -2094,6 +3148,7 @@ function timeweaver() {
         tag2b: null, tag1b: null,
         duration: r.duration, emotion: null, dotClass: r.colorClass,
         date: this.getDateStr(0), time: seg.startStr,
+        _editing: false, _editText: '', _editTag2: '', _editGroup: null,
       };
       this.records.push(rec);
       this.saveToStorage();
@@ -2284,6 +3339,32 @@ function timeweaver() {
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
       return y + '-' + m + '-' + day;
+    },
+
+    // 根据任务周期计算结束日期
+    getPeriodEndDate(period) {
+      const today = new Date();
+      switch (period) {
+        case 'day':
+          return this.getDateStr(0);
+        case 'week': {
+          const dayOfWeek = today.getDay();
+          const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
+          const end = new Date(today);
+          end.setDate(end.getDate() + daysUntilSunday);
+          return end.toISOString().slice(0, 10);
+        }
+        case 'month': {
+          const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+          return end.toISOString().slice(0, 10);
+        }
+        case 'year':
+          return today.getFullYear() + '-12-31';
+        case 'custom':
+          return null;
+        default:
+          return this.getDateStr(0);
+      }
     },
 
     daysFromNow(dateStr) {
